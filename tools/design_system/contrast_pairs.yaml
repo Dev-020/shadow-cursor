@@ -1,0 +1,33 @@
+# The token pairs the design system records (convention/design-system §8), measured by refresh_tables.py into
+# docs/design-system/contrast.md. Add a pair here when a spec puts a new foreground on a new background.
+#
+# grounds: the backgrounds every foreground below is measured on. A ground with `opacity` is composited over
+#   `over` first (the glass is drawn at opacity.glass over the ground).
+# foregrounds: token and the ratio it needs (4.5 for text, 3.0 for marks, rings and edges).
+# singles: one foreground on one background; `alpha` multiplies the foreground's alpha (disabled text),
+#   `over` composites the background over a ground first (not `on`: YAML reads that as true); `exempt: true` records a pair WCAG exempts.
+grounds:
+- { token: color.ground }
+- { token: color.surface.glass, opacity: opacity.glass, over: color.ground }
+- { token: color.surface.base }
+foregrounds:
+- { token: color.text.strong, needs: 4.5 }
+- { token: color.text.primary, needs: 4.5 }
+- { token: color.text.secondary, needs: 4.5 }
+- { token: color.text.tertiary, needs: 4.5 }
+- { token: color.text.muted, needs: 4.5 }
+- { token: color.accent.strong, needs: 4.5 }
+- { token: color.accent.base, needs: 3.0 }
+- { token: color.status.success.text, needs: 4.5 }
+- { token: color.status.alert.text, needs: 4.5 }
+- { token: color.status.alert.base, needs: 3.0 }
+- { token: color.status.warning.text, needs: 4.5 }
+- { token: color.focus.ring, needs: 3.0 }
+- { token: color.line.default, needs: 3.0 }
+- { token: color.line.strong, needs: 3.0 }
+singles:
+- { label: "disabled text (`color.text.primary` × `opacity.disabled`)", token: color.text.primary, alpha: opacity.disabled,
+    background: color.surface.glass, exempt: true }
+- { label: "`color.text.primary`", token: color.text.primary, background: color.accent.tint, over: color.surface.glass,
+    background-label: "`color.accent.tint` on glass", needs: 4.5 }
+- { label: "`color.drawing.text`", token: color.drawing.text, background: color.drawing.plate, needs: 4.5 }

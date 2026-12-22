@@ -1,0 +1,10 @@
+-r requirements.txt
+pytest==9.1.1
+pytest-timeout==2.4.0
+pytest-random-order==1.2.0
+pytest-xdist==3.8.0
+execnet==2.1.2
+markdown-it-py==4.0.0
+httpx2==2.18.1  # FastAPI's test client, with a current Starlette
+PyYAML==6.0.3  # tools/design_system/ and its tests
+psutil==7.1.2  # tools/live/ helpers and their tests

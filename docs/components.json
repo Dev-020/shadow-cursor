@@ -1,0 +1,5815 @@
+{
+ "type": "component-list",
+ "audit-id": "2026-11-16-96b04ba",
+ "commit": "96b04ba",
+ "record": "the audit record (not published)",
+ "date": "2026-12-18",
+ "design-system": {
+  "path": "docs/DESIGN_SYSTEM.md",
+  "last-reviewed": "2026-11-16"
+ },
+ "design-system-note": "the design system (last reviewed 2026-12-18) is newer than the lens (2026-11-16), so every built status is 'null (behind)' until the UI lens runs in judged mode",
+ "built-by": "tools/design_system/build_components.py",
+ "generated": "do not edit: correct the audit record or tools/design_system/names.yaml and rebuild; planned entries are kept in docs/COMPONENTS.md",
+ "raw-values-source": "the audit record (not published) (raw-values, by V id)",
+ "entries": [
+  {
+   "id": "C71",
+   "record-id": "C71",
+   "name": "Dashboard canvas",
+   "kind": "screen",
+   "unit": "src/dashboard.py:DashboardCanvas",
+   "path": "src/dashboard.py",
+   "purpose": "Fullscreen virtual-desktop stage hosting dashboard widgets and orchestration bindings",
+   "also-called": [
+    "Dashboard Canvas",
+    "Full Shadow"
+   ],
+   "uses": [],
+   "variants": [
+    {
+     "name": "idle",
+     "evidence": "src/dashboard.py:659-680"
+    }
+   ],
+   "states": [],
+   "props": [
+    {
+     "name": "demo",
+     "note": "populates sample data when true"
+    }
+   ],
+   "raw-values": [],
+   "spec": "docs/design-system/components/full-shadow-stage.md",
+   "status": "null (behind)",
+   "built-with": [
+    "paint"
+   ],
+   "card": "W7",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C4",
+   "record-id": "C4",
+   "name": "DrawingLayer",
+   "kind": "screen",
+   "unit": "src/overlay/drawing/qml/DrawingLayer.qml",
+   "path": "src/overlay/drawing/qml/DrawingLayer.qml",
+   "purpose": "Root QML scene hosting SpotlightDim and Repeater delegating each drawing kind",
+   "uses": [
+    {
+     "id": "R1209",
+     "evidence": "src/overlay/drawing/layer.py:149-158"
+    }
+   ],
+   "variants": [],
+   "states": [],
+   "props": [
+    {
+     "name": "drawingModel",
+     "note": "required DrawingListModel"
+    }
+   ],
+   "raw-values": [
+    "V111",
+    "V135"
+   ],
+   "spec": "docs/design-system/components/drawings.md",
+   "status": "null (behind)",
+   "built-with": [
+    "qml"
+   ],
+   "card": "W4",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C19",
+   "record-id": "C19",
+   "name": "DrawingsWindow",
+   "kind": "screen",
+   "unit": "src/overlay/window.py:DrawingsWindow",
+   "path": "src/overlay/window.py",
+   "purpose": "Fallback QWidget drawings layer painting markers, highlights, and captions",
+   "uses": [
+    {
+     "id": "R1288",
+     "evidence": "src/overlay/window.py:402"
+    }
+   ],
+   "variants": [],
+   "states": [],
+   "props": [
+    {
+     "name": "source",
+     "note": "OverlayWindow owning DrawingStore"
+    }
+   ],
+   "raw-values": [
+    "V57",
+    "V65",
+    "V66",
+    "V111",
+    "V117",
+    "V131",
+    "V215",
+    "V216",
+    "V221",
+    "V232",
+    "V235",
+    "V236",
+    "V408",
+    "V409",
+    "V410",
+    "V552",
+    "V559"
+   ],
+   "spec": "docs/design-system/components/drawings.md",
+   "status": "null (behind)",
+   "built-with": [
+    "paint"
+   ],
+   "card": "W4",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C50",
+   "record-id": "C50",
+   "name": "HUD window",
+   "kind": "screen",
+   "unit": "src/hud.py:HudWindow",
+   "path": "src/hud.py",
+   "purpose": "Top-level frameless HUD window coordinating presence animations, drag/resize, focus, and prompt submission",
+   "also-called": [
+    "HUD"
+   ],
+   "parts": [
+    {
+     "name": "HudBar",
+     "evidence": "src/hud.py:2965",
+     "note": "the top strip (target chip, keep shown, pin, minimise, close; its empty area drags) over the prompt box"
+    },
+    {
+     "name": "HudIcon",
+     "evidence": "src/hud.py:3435",
+     "note": "the 44px square the HUD shrinks to; a click restores it"
+    },
+    {
+     "name": "UnreadDot",
+     "evidence": "src/hud.py:3180",
+     "note": "painted on the HudIcon when an answer arrived while minimised"
+    }
+   ],
+   "uses": [],
+   "variants": [
+    {
+     "name": "minimized",
+     "evidence": "src/hud.py:3424,3653"
+    }
+   ],
+   "states": [
+    {
+     "name": "focus",
+     "evidence": "src/hud.py:2720,4514"
+    }
+   ],
+   "props": [
+    {
+     "name": "target",
+     "note": "middleman or frontline"
+    },
+    {
+     "name": "pinned",
+     "note": "persists position in hud.json"
+    }
+   ],
+   "raw-values": [
+    "V48",
+    "V49",
+    "V50",
+    "V55",
+    "V104",
+    "V174",
+    "V233",
+    "V312",
+    "V321",
+    "V324",
+    "V331",
+    "V339",
+    "V340",
+    "V342",
+    "V377",
+    "V383",
+    "V388",
+    "V412",
+    "V422",
+    "V434",
+    "V438",
+    "V514",
+    "V523",
+    "V553",
+    "V567"
+   ],
+   "spec": [
+    "docs/design-system/components/glass-surface.md",
+    "docs/design-system/components/header-bar.md"
+   ],
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet",
+    "paint"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C20",
+   "record-id": "C20",
+   "name": "OverlayWindow",
+   "kind": "screen",
+   "unit": "src/overlay/window.py:OverlayWindow",
+   "path": "src/overlay/window.py",
+   "purpose": "Topmost click-through cursor layer owning DrawingStore, Pointer, WindowStack, and 60 FPS timer",
+   "uses": [],
+   "variants": [
+    {
+     "name": "thinking",
+     "evidence": "src/overlay/window.py:885-926"
+    },
+    {
+     "name": "run_active",
+     "evidence": "src/overlay/window.py:928-972"
+    },
+    {
+     "name": "approval_waiting",
+     "evidence": "src/overlay/window.py:974-1057"
+    }
+   ],
+   "states": [],
+   "props": [
+    {
+     "name": "cursor_state",
+     "note": "idle, thinking, run_active, approval_waiting"
+    }
+   ],
+   "raw-values": [
+    "V6",
+    "V13",
+    "V30",
+    "V32",
+    "V33",
+    "V34",
+    "V35",
+    "V36",
+    "V37",
+    "V44",
+    "V51",
+    "V52",
+    "V53",
+    "V54",
+    "V169",
+    "V170",
+    "V172",
+    "V218",
+    "V219",
+    "V220",
+    "V225",
+    "V227",
+    "V228",
+    "V229",
+    "V230",
+    "V237",
+    "V238",
+    "V254",
+    "V411",
+    "V419",
+    "V420",
+    "V426",
+    "V427",
+    "V539",
+    "V552",
+    "V563",
+    "V564",
+    "V565"
+   ],
+   "spec": null,
+   "status": "null (behind)",
+   "built-with": [
+    "paint"
+   ],
+   "card": "W4",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C60",
+   "record-id": "C60",
+   "name": "Prompt bar window",
+   "kind": "screen",
+   "unit": "src/prompt_bar.py:PromptBarWindow",
+   "path": "src/prompt_bar.py",
+   "purpose": "Top-level floating capsule window managing summon, focus restoration, turn submission, hand-off, [DEEPER], and recording",
+   "also-called": [
+    "PromptCapsule",
+    "capsule"
+   ],
+   "uses": [],
+   "variants": [],
+   "states": [
+    {
+     "name": "default",
+     "evidence": "src/prompt_bar.py:1351"
+    }
+   ],
+   "props": [],
+   "raw-values": [
+    "V9",
+    "V100",
+    "V104",
+    "V112",
+    "V125",
+    "V126",
+    "V151",
+    "V322",
+    "V323",
+    "V324",
+    "V334",
+    "V338",
+    "V360",
+    "V365",
+    "V367",
+    "V394",
+    "V402",
+    "V432",
+    "V469",
+    "V484",
+    "V498",
+    "V499",
+    "V505",
+    "V530",
+    "V536",
+    "V551",
+    "V553",
+    "V560",
+    "V570"
+   ],
+   "spec": "docs/design-system/components/glass-surface.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W6",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C2",
+   "record-id": "C2",
+   "name": "QuickDrawingLayer",
+   "kind": "screen",
+   "unit": "src/overlay/drawing/layer.py:QuickDrawingLayer",
+   "path": "src/overlay/drawing/layer.py",
+   "purpose": "QQuickView subclass that applies protection on showEvent and syncs DrawingListModel",
+   "uses": [
+    {
+     "id": "R1289",
+     "evidence": "src/overlay/window.py:448"
+    }
+   ],
+   "variants": [],
+   "states": [],
+   "props": [
+    {
+     "name": "model",
+     "note": "DrawingListModel"
+    }
+   ],
+   "raw-values": [],
+   "spec": "docs/design-system/components/drawings.md",
+   "status": "null (behind)",
+   "built-with": [
+    "qml"
+   ],
+   "card": "W4",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C54",
+   "record-id": "C54",
+   "name": "Response card",
+   "kind": "screen",
+   "unit": "src/prompt_bar.py:ResponseCard",
+   "path": "src/prompt_bar.py",
+   "purpose": "Translucent non-activating response card with MathTextView body, leash tracking, auto-hide fade, and click action",
+   "also-called": [
+    "ResponseBubble",
+    "response card"
+   ],
+   "uses": [
+    {
+     "id": "R1309",
+     "evidence": "src/prompt_bar.py:1387"
+    }
+   ],
+   "variants": [
+    {
+     "name": "capsule_mode",
+     "evidence": "src/prompt_bar.py:280-289"
+    }
+   ],
+   "states": [
+    {
+     "name": "default",
+     "evidence": "src/prompt_bar.py:205"
+    },
+    {
+     "name": "hover",
+     "evidence": "src/prompt_bar.py:240,321"
+    }
+   ],
+   "props": [
+    {
+     "name": "action_text",
+     "note": "Optional clickable action line under body"
+    }
+   ],
+   "raw-values": [
+    "V4",
+    "V127",
+    "V166",
+    "V272",
+    "V316",
+    "V318",
+    "V336",
+    "V337",
+    "V358",
+    "V361",
+    "V387",
+    "V389",
+    "V395",
+    "V397",
+    "V433",
+    "V455",
+    "V528",
+    "V529",
+    "V538",
+    "V539",
+    "V550",
+    "V558",
+    "V584"
+   ],
+   "spec": "docs/design-system/components/glass-surface.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W6",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C31",
+   "record-id": "C31",
+   "name": "Agent chat panel",
+   "kind": "composite",
+   "unit": "src/chat_widget.py:ChatWidget",
+   "path": "src/chat_widget.py",
+   "purpose": "Dashboard chat panel managing Run/All/worker rooms, ledger/RunHost message routing, and approval resolution",
+   "also-called": [
+    "ChatWidget",
+    "Agent Chat & Transcript"
+   ],
+   "uses": [
+    {
+     "id": "R1038",
+     "evidence": "src/dashboard.py:465"
+    }
+   ],
+   "variants": [
+    {
+     "name": "demo",
+     "evidence": "src/chat_widget.py:1873"
+    }
+   ],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/chat_widget.py:1949,2001,2006"
+    }
+   ],
+   "props": [
+    {
+     "name": "current_room",
+     "note": "Active room key (run, all, or worker:<id>)"
+    }
+   ],
+   "raw-values": [
+    "V5",
+    "V90",
+    "V101",
+    "V102",
+    "V103",
+    "V105",
+    "V106",
+    "V107",
+    "V114",
+    "V116",
+    "V129",
+    "V138",
+    "V165",
+    "V263",
+    "V264",
+    "V266",
+    "V393",
+    "V394",
+    "V445",
+    "V468",
+    "V471",
+    "V472",
+    "V528",
+    "V530",
+    "V531",
+    "V533",
+    "V534"
+   ],
+   "spec": "docs/design-system/components/primary-button.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C62",
+   "record-id": "C62",
+   "name": "Artifacts widget",
+   "kind": "composite",
+   "unit": "src/artifacts_widget.py:ArtifactsWidget",
+   "path": "src/artifacts_widget.py",
+   "purpose": "Dashboard panel listing artifacts by day with figure/document preview and version stepper",
+   "also-called": [
+    "ArtifactsWidget"
+   ],
+   "parts": [
+    {
+     "name": "ArtifactsHeader",
+     "evidence": "src/artifacts_widget.py:102",
+     "note": "the Refresh button and the version stepper"
+    },
+    {
+     "name": "ArtifactStepper",
+     "evidence": "src/artifacts_widget.py:124",
+     "note": "‹ v2 of 3 ›; hidden for one version, arrows disabled at the ends"
+    },
+    {
+     "name": "ArtifactList",
+     "evidence": "src/artifacts_widget.py:153",
+     "note": "every artifact, newest first, under day headers; capped at 500"
+    },
+    {
+     "name": "ArtifactPreview",
+     "evidence": "src/artifacts_widget.py:174",
+     "note": "a figure's picture or the document in a MathTextView; Loading… and File missing states"
+    },
+    {
+     "name": "ArtifactActions",
+     "evidence": "src/artifacts_widget.py:216",
+     "note": "Open (Full Shadow steps back, then QuickLook) and Save as"
+    },
+    {
+     "name": "ArtifactStatusLine",
+     "evidence": "src/artifacts_widget.py:246",
+     "note": "plain-text outcomes: saved, couldn't open, a load error"
+    }
+   ],
+   "uses": [
+    {
+     "id": "R1040",
+     "evidence": "src/dashboard.py:469"
+    }
+   ],
+   "variants": [
+    {
+     "name": "empty",
+     "evidence": "src/artifacts_widget.py:252-257"
+    },
+    {
+     "name": "loading",
+     "evidence": "src/artifacts_widget.py:400"
+    },
+    {
+     "name": "figure",
+     "evidence": "src/artifacts_widget.py:490"
+    },
+    {
+     "name": "document",
+     "evidence": "src/artifacts_widget.py:538"
+    }
+   ],
+   "states": [
+    {
+     "name": "selected",
+     "evidence": "src/artifacts_widget.py:157"
+    },
+    {
+     "name": "hover",
+     "evidence": "src/artifacts_widget.py:109,223"
+    },
+    {
+     "name": "disabled",
+     "evidence": "src/artifacts_widget.py:457-458"
+    }
+   ],
+   "props": [
+    {
+     "name": "store",
+     "note": "ArtifactStore or callable returning one"
+    },
+    {
+     "name": "runner",
+     "note": "optional task runner"
+    }
+   ],
+   "raw-values": [
+    "V1",
+    "V99",
+    "V100",
+    "V101",
+    "V104",
+    "V108",
+    "V109",
+    "V112",
+    "V113",
+    "V114",
+    "V115",
+    "V159",
+    "V317",
+    "V354",
+    "V391",
+    "V434",
+    "V435",
+    "V438",
+    "V448",
+    "V451",
+    "V481",
+    "V489",
+    "V502",
+    "V521",
+    "V529",
+    "V531",
+    "V533",
+    "V535",
+    "V536",
+    "V540",
+    "V541"
+   ],
+   "spec": "docs/design-system/components/list-row.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W7",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C66",
+   "record-id": "C66",
+   "name": "Base dashboard widget",
+   "kind": "composite",
+   "unit": "src/base_widget.py:BaseDashboardWidget",
+   "path": "src/base_widget.py",
+   "purpose": "Base class for all Full Shadow dashboard panels",
+   "also-called": [
+    "BaseDashboardWidget",
+    "WidgetCard"
+   ],
+   "parts": [
+    {
+     "name": "ContentSlot",
+     "evidence": "src/base_widget.py:270",
+     "note": "the body where a child widget puts its layout (WidgetBody)"
+    },
+    {
+     "name": "ActionShelf",
+     "evidence": null,
+     "note": "optional bottom bar: a composer or a button bar (WidgetFooter) (not found by name in the code)"
+    }
+   ],
+   "uses": [],
+   "variants": [
+    {
+     "name": "collapsed",
+     "evidence": "src/base_widget.py:341-361"
+    }
+   ],
+   "states": [],
+   "props": [
+    {
+     "name": "widget_id",
+     "note": "identifier"
+    },
+    {
+     "name": "display_name",
+     "note": "tray pill label"
+    }
+   ],
+   "raw-values": [
+    "V6",
+    "V369",
+    "V371",
+    "V373",
+    "V375",
+    "V376",
+    "V403",
+    "V432",
+    "V503",
+    "V509"
+   ],
+   "spec": "docs/design-system/components/card.md",
+   "status": "null (behind)",
+   "built-with": [
+    "paint"
+   ],
+   "card": "W7",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C3",
+   "record-id": "C3",
+   "name": "Caption",
+   "kind": "composite",
+   "unit": "src/overlay/drawing/qml/Caption.qml",
+   "path": "src/overlay/drawing/qml/Caption.qml",
+   "purpose": "QML delegate for stacked top-of-screen caption banners with fade, colour_to, and math support",
+   "uses": [
+    {
+     "id": "R1237",
+     "evidence": "src/overlay/drawing/qml/DrawingLayer.qml:54"
+    }
+   ],
+   "variants": [],
+   "states": [],
+   "props": [
+    {
+     "name": "props",
+     "note": "caption text"
+    },
+    {
+     "name": "slot",
+     "note": "stack slot index"
+    }
+   ],
+   "raw-values": [
+    "V20",
+    "V75",
+    "V131",
+    "V135",
+    "V176",
+    "V179",
+    "V385",
+    "V386",
+    "V399"
+   ],
+   "spec": "docs/design-system/components/drawings.md",
+   "status": "null (behind)",
+   "built-with": [
+    "qml"
+   ],
+   "card": "W4",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C29",
+   "record-id": "C29",
+   "name": "Chat composer",
+   "kind": "composite",
+   "unit": "src/chat_widget.py:ChatComposer",
+   "path": "src/chat_widget.py",
+   "purpose": "Bottom input bar combining ChatTextEdit, Send button, blocked-room label, and shortcut hint",
+   "also-called": [
+    "ChatComposer"
+   ],
+   "uses": [
+    {
+     "id": "R996",
+     "evidence": "src/chat_widget.py:1935"
+    }
+   ],
+   "variants": [],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/chat_widget.py:1608"
+    },
+    {
+     "name": "pressed",
+     "evidence": "src/chat_widget.py:1609"
+    },
+    {
+     "name": "disabled",
+     "evidence": "src/chat_widget.py:1637-1638"
+    }
+   ],
+   "props": [
+    {
+     "name": "blocked_label",
+     "note": "Explains why composer is disabled"
+    }
+   ],
+   "raw-values": [
+    "V103",
+    "V105",
+    "V116",
+    "V120",
+    "V129",
+    "V136",
+    "V394",
+    "V432",
+    "V433",
+    "V468",
+    "V471",
+    "V528",
+    "V529",
+    "V530",
+    "V532",
+    "V533"
+   ],
+   "spec": "docs/design-system/components/primary-button.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C70",
+   "record-id": "C70",
+   "name": "Dashboard top bar",
+   "kind": "composite",
+   "unit": "src/dashboard.py:DashboardTopBar",
+   "path": "src/dashboard.py",
+   "purpose": "Top bar with brand cluster, task label, step badge, run controls, widget tray, stats, and dismiss button",
+   "also-called": [
+    "DashboardTopBar"
+   ],
+   "parts": [
+    {
+     "name": "BrandCluster",
+     "evidence": "src/dashboard.py:228",
+     "note": "sparkle icon, Full Shadow title and a divider"
+    },
+    {
+     "name": "TaskLabel",
+     "evidence": "src/dashboard.py:252",
+     "note": "the active goal"
+    },
+    {
+     "name": "StepBadge",
+     "evidence": "src/dashboard.py:261",
+     "note": "progress pill, e.g. step 3 of 5"
+    },
+    {
+     "name": "SessionStats",
+     "evidence": "src/dashboard.py:310",
+     "note": "live counters: engine, elapsed time, tokens"
+    },
+    {
+     "name": "DismissTrigger",
+     "evidence": "src/dashboard.py:317",
+     "note": "the Esc close button"
+    }
+   ],
+   "uses": [
+    {
+     "id": "R1036",
+     "evidence": "src/dashboard.py:447"
+    }
+   ],
+   "variants": [],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/dashboard.py:279,323"
+    }
+   ],
+   "props": [],
+   "raw-values": [
+    "V2",
+    "V3",
+    "V6",
+    "V88",
+    "V99",
+    "V100",
+    "V102",
+    "V103",
+    "V104",
+    "V105",
+    "V113",
+    "V118",
+    "V119",
+    "V126",
+    "V149",
+    "V150",
+    "V159",
+    "V297",
+    "V309",
+    "V319",
+    "V329",
+    "V335",
+    "V392",
+    "V396",
+    "V402",
+    "V432",
+    "V433",
+    "V437",
+    "V440",
+    "V451",
+    "V517",
+    "V528",
+    "V529",
+    "V530",
+    "V532",
+    "V533",
+    "V534",
+    "V536",
+    "V540",
+    "V541",
+    "V572"
+   ],
+   "spec": "docs/design-system/components/header-bar.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet",
+    "paint"
+   ],
+   "card": "W7",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C35",
+   "record-id": "C35",
+   "name": "Elevation proposal card",
+   "kind": "composite",
+   "unit": "src/hud.py:ElevationCard",
+   "path": "src/hud.py",
+   "purpose": "Middle-man elevation proposal card with collapsible notes and Approve/Decline buttons",
+   "also-called": [
+    "ElevationCard"
+   ],
+   "uses": [
+    {
+     "id": "R1065",
+     "evidence": "src/hud.py:1456"
+    }
+   ],
+   "variants": [
+    {
+     "name": "pending",
+     "evidence": "src/hud.py:849"
+    }
+   ],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/hud.py:737,756"
+    },
+    {
+     "name": "disabled",
+     "evidence": "src/hud.py:738,757"
+    }
+   ],
+   "props": [
+    {
+     "name": "state",
+     "note": "pending/approving/approved/refused/declined/expired"
+    }
+   ],
+   "raw-values": [
+    "V4",
+    "V9",
+    "V100",
+    "V160",
+    "V161",
+    "V190",
+    "V307",
+    "V391",
+    "V394",
+    "V432",
+    "V433",
+    "V438",
+    "V454",
+    "V457",
+    "V458",
+    "V465",
+    "V470",
+    "V528",
+    "V529",
+    "V530",
+    "V531",
+    "V534",
+    "V535"
+   ],
+   "spec": [
+    "docs/design-system/components/card.md",
+    "docs/design-system/components/primary-button.md"
+   ],
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C30",
+   "record-id": "C30",
+   "name": "Empty orchestration view",
+   "kind": "composite",
+   "unit": "src/chat_widget.py:EmptyOrchestrationView",
+   "path": "src/chat_widget.py",
+   "purpose": "Idle hero state with direct task launcher and AGY/Claude orchestrator toggle",
+   "also-called": [
+    "EmptyOrchestrationView"
+   ],
+   "uses": [
+    {
+     "id": "R997",
+     "evidence": "src/chat_widget.py:1960"
+    }
+   ],
+   "variants": [],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/chat_widget.py:1756,1820,1825"
+    },
+    {
+     "name": "pressed",
+     "evidence": "src/chat_widget.py:1757"
+    },
+    {
+     "name": "focus",
+     "evidence": "src/chat_widget.py:1745"
+    }
+   ],
+   "props": [],
+   "raw-values": [
+    "V5",
+    "V22",
+    "V26",
+    "V89",
+    "V102",
+    "V103",
+    "V105",
+    "V108",
+    "V109",
+    "V110",
+    "V112",
+    "V114",
+    "V116",
+    "V129",
+    "V134",
+    "V136",
+    "V151",
+    "V153",
+    "V155",
+    "V157",
+    "V181",
+    "V261",
+    "V265",
+    "V275",
+    "V310",
+    "V320",
+    "V352",
+    "V356",
+    "V391",
+    "V392",
+    "V394",
+    "V397",
+    "V414",
+    "V432",
+    "V435",
+    "V436",
+    "V437",
+    "V438",
+    "V449",
+    "V460",
+    "V474",
+    "V477",
+    "V482",
+    "V483",
+    "V516",
+    "V519",
+    "V528",
+    "V529",
+    "V530",
+    "V531",
+    "V532",
+    "V533",
+    "V535",
+    "V573",
+    "V574",
+    "V580"
+   ],
+   "spec": "docs/design-system/components/primary-button.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C86",
+   "record-id": "C86",
+   "name": "Empty step view",
+   "kind": "composite",
+   "unit": "src/task_widget.py:EmptyStepView",
+   "path": "src/task_widget.py",
+   "purpose": "Idle skeleton placeholder for Inspector when no plan is active",
+   "also-called": [
+    "EmptyStepView"
+   ],
+   "uses": [
+    {
+     "id": "R1333",
+     "evidence": "src/task_widget.py:618"
+    }
+   ],
+   "variants": [],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/task_widget.py:520"
+    },
+    {
+     "name": "pressed",
+     "evidence": "src/task_widget.py:521"
+    }
+   ],
+   "props": [],
+   "raw-values": [
+    "V82",
+    "V101",
+    "V103",
+    "V104",
+    "V105",
+    "V116",
+    "V129",
+    "V136",
+    "V333",
+    "V346",
+    "V362",
+    "V391",
+    "V392",
+    "V396",
+    "V476",
+    "V477",
+    "V497",
+    "V520",
+    "V528",
+    "V529",
+    "V530",
+    "V535",
+    "V583"
+   ],
+   "spec": "docs/design-system/components/primary-button.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W7",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C53",
+   "record-id": "C53",
+   "name": "Exchange header",
+   "kind": "composite",
+   "unit": "src/exchange_parts.py:ExchangeHeader",
+   "path": "src/exchange_parts.py",
+   "purpose": "Composite widget showing surface chip, camera mark, time, and prompt title",
+   "also-called": [
+    "ExchangeHeader"
+   ],
+   "parts": [
+    {
+     "name": "SurfaceChip",
+     "evidence": "src/exchange_parts.py:160",
+     "note": "where the prompt was sent from and to which engine, e.g. Capsule · claude"
+    }
+   ],
+   "uses": [
+    {
+     "id": "R1064",
+     "evidence": "src/hud.py:1340"
+    },
+    {
+     "id": "R1301",
+     "evidence": "src/prompt_bar.py:141"
+    }
+   ],
+   "variants": [],
+   "states": [],
+   "props": [
+    {
+     "name": "selectable_title",
+     "note": "Enables TextSelectableByMouse on prompt_label"
+    }
+   ],
+   "raw-values": [
+    "V4",
+    "V184",
+    "V391",
+    "V433",
+    "V487",
+    "V528",
+    "V530",
+    "V532",
+    "V535"
+   ],
+   "spec": "docs/design-system/components/message-and-exchange.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W6",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C34",
+   "record-id": "C34",
+   "name": "Exchange part view",
+   "kind": "composite",
+   "unit": "src/hud.py:PartView",
+   "path": "src/hud.py",
+   "purpose": "Renders one visible Part (header, MathTextView or StreamingBody, optional note)",
+   "also-called": [
+    "PartView"
+   ],
+   "uses": [
+    {
+     "id": "R1067",
+     "evidence": "src/hud.py:1464"
+    }
+   ],
+   "variants": [
+    {
+     "name": "error",
+     "evidence": "src/hud.py:439-440"
+    },
+    {
+     "name": "streaming",
+     "evidence": "src/hud.py:471"
+    }
+   ],
+   "states": [],
+   "props": [
+    {
+     "name": "part",
+     "note": "Part model object"
+    }
+   ],
+   "raw-values": [
+    "V453",
+    "V457",
+    "V528",
+    "V529",
+    "V538",
+    "V550"
+   ],
+   "spec": "docs/design-system/components/message-and-exchange.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C6",
+   "record-id": "C6",
+   "name": "Highlight",
+   "kind": "composite",
+   "unit": "src/overlay/drawing/qml/Highlight.qml",
+   "path": "src/overlay/drawing/qml/Highlight.qml",
+   "purpose": "QML delegate for rectangular and quad highlights with label chip and fade/pulse/glow/draw_on/colour_to effects",
+   "uses": [
+    {
+     "id": "R1235",
+     "evidence": "src/overlay/drawing/qml/DrawingLayer.qml:52"
+    }
+   ],
+   "variants": [
+    {
+     "name": "quad",
+     "evidence": "src/overlay/drawing/qml/Highlight.qml:105-131"
+    }
+   ],
+   "states": [],
+   "props": [
+    {
+     "name": "geometry",
+     "note": "box or quad"
+    },
+    {
+     "name": "props",
+     "note": "label and color"
+    }
+   ],
+   "raw-values": [
+    "V76",
+    "V80",
+    "V130",
+    "V182",
+    "V192",
+    "V400",
+    "V431",
+    "V554",
+    "V555",
+    "V577",
+    "V590"
+   ],
+   "spec": "docs/design-system/components/drawings.md",
+   "status": "null (behind)",
+   "built-with": [
+    "qml"
+   ],
+   "card": "W4",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C36",
+   "record-id": "C36",
+   "name": "HUD artifact row",
+   "kind": "composite",
+   "unit": "src/hud.py:ArtifactRow",
+   "path": "src/hud.py",
+   "purpose": "Document/figure artifact card with async thumbnail preview, Open, and Save as actions",
+   "also-called": [
+    "ArtifactRow"
+   ],
+   "uses": [
+    {
+     "id": "R1066",
+     "evidence": "src/hud.py:1460"
+    }
+   ],
+   "variants": [
+    {
+     "name": "figure",
+     "evidence": "src/hud.py:1222"
+    },
+    {
+     "name": "document",
+     "evidence": "src/hud.py:1254"
+    }
+   ],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/hud.py:1083,1102"
+    },
+    {
+     "name": "disabled",
+     "evidence": "src/hud.py:1084,1103"
+    },
+    {
+     "name": "loading",
+     "evidence": "src/hud.py:1026,1246"
+    }
+   ],
+   "props": [
+    {
+     "name": "part",
+     "note": "Artifact part metadata"
+    }
+   ],
+   "raw-values": [
+    "V4",
+    "V83",
+    "V97",
+    "V100",
+    "V160",
+    "V161",
+    "V189",
+    "V190",
+    "V305",
+    "V306",
+    "V391",
+    "V392",
+    "V432",
+    "V434",
+    "V442",
+    "V458",
+    "V464",
+    "V470",
+    "V485",
+    "V528",
+    "V529",
+    "V530",
+    "V531",
+    "V534",
+    "V535"
+   ],
+   "spec": [
+    "docs/design-system/components/list-row.md",
+    "docs/design-system/components/secondary-button.md"
+   ],
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C37",
+   "record-id": "C37",
+   "name": "HUD exchange view",
+   "kind": "composite",
+   "unit": "src/hud.py:ExchangeView",
+   "path": "src/hud.py",
+   "purpose": "Renders one Exchange (header, PartViews/ToolLines/ElevationCards/ArtifactRows, live status line)",
+   "also-called": [
+    "ExchangeCard"
+   ],
+   "parts": [
+    {
+     "name": "StatusLine",
+     "evidence": "src/hud.py:1359",
+     "note": "the live line of a queued or running exchange: Queued, or status and elapsed seconds"
+    }
+   ],
+   "uses": [
+    {
+     "id": "R1070",
+     "evidence": "src/hud.py:1842"
+    }
+   ],
+   "variants": [],
+   "states": [],
+   "props": [
+    {
+     "name": "exchange",
+     "note": "Conversation Exchange"
+    }
+   ],
+   "raw-values": [
+    "V4",
+    "V180",
+    "V396",
+    "V433",
+    "V442",
+    "V455",
+    "V528",
+    "V529"
+   ],
+   "spec": "docs/design-system/components/message-and-exchange.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C39",
+   "record-id": "C39",
+   "name": "HUD reading panel",
+   "kind": "composite",
+   "unit": "src/hud.py:ReadingPanel",
+   "path": "src/hud.py",
+   "purpose": "QScrollArea feed of ExchangeViews with painted fading background, stream anchor, and 1s status timer",
+   "also-called": [
+    "ReadingPanel"
+   ],
+   "uses": [
+    {
+     "id": "R1081",
+     "evidence": "src/hud.py:3078"
+    }
+   ],
+   "variants": [],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/hud.py:1586"
+    }
+   ],
+   "props": [
+    {
+     "name": "background_alpha",
+     "note": "Fades panel fill and border"
+    }
+   ],
+   "raw-values": [
+    "V58",
+    "V110",
+    "V128",
+    "V316",
+    "V318",
+    "V395",
+    "V435",
+    "V439",
+    "V448",
+    "V460"
+   ],
+   "spec": "docs/design-system/components/glass-surface.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet",
+    "paint"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C25",
+   "record-id": "C25",
+   "name": "In-thread approval card",
+   "kind": "composite",
+   "unit": "src/chat_widget.py:ApprovalCard",
+   "path": "src/chat_widget.py",
+   "purpose": "In-thread interactive approval card for shell writes or protected-close merges",
+   "also-called": [
+    "ApprovalCard"
+   ],
+   "parts": [
+    {
+     "name": "status banner",
+     "evidence": "src/chat_widget.py:1345",
+     "note": "the confirmed (✓) or rejected (×) banner the card turns into"
+    }
+   ],
+   "uses": [
+    {
+     "id": "R992",
+     "evidence": "src/chat_widget.py:1520"
+    }
+   ],
+   "variants": [
+    {
+     "name": "protected",
+     "evidence": "src/chat_widget.py:1336"
+    }
+   ],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/chat_widget.py:1307,1318,1328"
+    },
+    {
+     "name": "pressed",
+     "evidence": "src/chat_widget.py:1308"
+    }
+   ],
+   "props": [
+    {
+     "name": "protected_files",
+     "note": "Switches to Approve merge / Decline"
+    },
+    {
+     "name": "resolved",
+     "note": "Hides buttons and shows status_banner"
+    }
+   ],
+   "raw-values": [
+    "V2",
+    "V7",
+    "V8",
+    "V99",
+    "V100",
+    "V101",
+    "V102",
+    "V103",
+    "V104",
+    "V105",
+    "V106",
+    "V107",
+    "V119",
+    "V120",
+    "V129",
+    "V133",
+    "V136",
+    "V165",
+    "V168",
+    "V258",
+    "V283",
+    "V284",
+    "V286",
+    "V392",
+    "V394",
+    "V397",
+    "V432",
+    "V435",
+    "V446",
+    "V475",
+    "V507",
+    "V515",
+    "V528",
+    "V529",
+    "V530",
+    "V531",
+    "V533",
+    "V534",
+    "V535",
+    "V536",
+    "V541",
+    "V543"
+   ],
+   "spec": [
+    "docs/design-system/components/card.md",
+    "docs/design-system/components/primary-button.md"
+   ],
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C90",
+   "record-id": "C90",
+   "name": "Inspector status ticker",
+   "kind": "composite",
+   "unit": "src/task_widget.py:StatusTicker",
+   "path": "src/task_widget.py",
+   "purpose": "Single-line live activity summary bar under Inspector header",
+   "also-called": [
+    "StatusTicker"
+   ],
+   "uses": [
+    {
+     "id": "R1327",
+     "evidence": "src/task_widget.py:561"
+    }
+   ],
+   "variants": [],
+   "states": [],
+   "props": [],
+   "raw-values": [
+    "V103",
+    "V114",
+    "V294",
+    "V351",
+    "V395",
+    "V437",
+    "V472",
+    "V528",
+    "V531"
+   ],
+   "spec": "docs/design-system/components/header-bar.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "added by #134",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C89",
+   "record-id": "C89",
+   "name": "Inspector step timeline",
+   "kind": "composite",
+   "unit": "src/task_widget.py:StepTree",
+   "path": "src/task_widget.py",
+   "purpose": "Vertical container of StepRows",
+   "also-called": [
+    "StepTree"
+   ],
+   "uses": [
+    {
+     "id": "R1328",
+     "evidence": "src/task_widget.py:586"
+    }
+   ],
+   "variants": [],
+   "states": [],
+   "props": [],
+   "raw-values": [
+    "V438",
+    "V447"
+   ],
+   "spec": null,
+   "status": "null (behind)",
+   "built-with": [
+    "qt-default"
+   ],
+   "card": "added by #134",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C87",
+   "record-id": "C87",
+   "name": "Inspector widget",
+   "kind": "composite",
+   "unit": "src/task_widget.py:InspectorWidget",
+   "path": "src/task_widget.py",
+   "purpose": "Main Inspector BaseDashboardWidget with Steps/Swarm/Work log/Vision tabs",
+   "also-called": [
+    "InspectorWidget",
+    "TaskWorkflowWidget",
+    "Task Workflow"
+   ],
+   "uses": [
+    {
+     "id": "R1037",
+     "evidence": "src/dashboard.py:458"
+    }
+   ],
+   "variants": [
+    {
+     "name": "empty",
+     "evidence": "src/task_widget.py:681-696"
+    }
+   ],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/task_widget.py:581,667"
+    },
+    {
+     "name": "selected",
+     "evidence": "src/task_widget.py:655-661"
+    }
+   ],
+   "props": [
+    {
+     "name": "demo",
+     "note": "populates sample steps when true"
+    }
+   ],
+   "raw-values": [
+    "V3",
+    "V100",
+    "V101",
+    "V102",
+    "V108",
+    "V110",
+    "V118",
+    "V125",
+    "V128",
+    "V156",
+    "V316",
+    "V318",
+    "V392",
+    "V395",
+    "V439",
+    "V445",
+    "V528",
+    "V529",
+    "V530",
+    "V534"
+   ],
+   "spec": null,
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W7",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C73",
+   "record-id": "C73",
+   "name": "Kept work row",
+   "kind": "composite",
+   "unit": "src/inspector_views.py:KeptWorkRow",
+   "path": "src/inspector_views.py",
+   "purpose": "Row in Kept work section with Open folder and inline-confirmed Discard",
+   "uses": [
+    {
+     "id": "R1089",
+     "evidence": "src/inspector_views.py:771"
+    }
+   ],
+   "variants": [],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/inspector_views.py:547"
+    },
+    {
+     "name": "disabled",
+     "evidence": "src/inspector_views.py:548"
+    }
+   ],
+   "props": [
+    {
+     "name": "entry",
+     "note": "claim dict"
+    }
+   ],
+   "raw-values": [
+    "V2",
+    "V100",
+    "V113",
+    "V116",
+    "V119",
+    "V122",
+    "V132",
+    "V139",
+    "V393",
+    "V432",
+    "V453",
+    "V462",
+    "V528",
+    "V531",
+    "V532"
+   ],
+   "spec": "docs/design-system/components/list-row.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W7",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C7",
+   "record-id": "C7",
+   "name": "Marker",
+   "kind": "composite",
+   "unit": "src/overlay/drawing/qml/Marker.qml",
+   "path": "src/overlay/drawing/qml/Marker.qml",
+   "purpose": "QML delegate for pin markers with outer ring, inner dot, label chip, and effects",
+   "uses": [
+    {
+     "id": "R1234",
+     "evidence": "src/overlay/drawing/qml/DrawingLayer.qml:51"
+    }
+   ],
+   "variants": [],
+   "states": [],
+   "props": [
+    {
+     "name": "geometry",
+     "note": "x, y"
+    },
+    {
+     "name": "props",
+     "note": "label and color"
+    }
+   ],
+   "raw-values": [
+    "V77",
+    "V81",
+    "V111",
+    "V117",
+    "V278",
+    "V313",
+    "V400",
+    "V429",
+    "V554",
+    "V555",
+    "V578",
+    "V590"
+   ],
+   "spec": "docs/design-system/components/drawings.md",
+   "status": "null (behind)",
+   "built-with": [
+    "qml"
+   ],
+   "card": "W4",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C24",
+   "record-id": "C24",
+   "name": "Message bubble",
+   "kind": "composite",
+   "unit": "src/chat_widget.py:MessageBubble",
+   "path": "src/chat_widget.py",
+   "purpose": "Individual user/agent/notice message container with MathTextView body",
+   "also-called": [
+    "MessageBubble"
+   ],
+   "parts": [
+    {
+     "name": "MessageHeader",
+     "evidence": "src/chat_widget.py:1132",
+     "note": "sender name, timestamp and permission badge"
+    }
+   ],
+   "uses": [
+    {
+     "id": "R991",
+     "evidence": "src/chat_widget.py:1506"
+    }
+   ],
+   "variants": [
+    {
+     "name": "user",
+     "evidence": "src/chat_widget.py:1092"
+    },
+    {
+     "name": "agent",
+     "evidence": "src/chat_widget.py:1118"
+    },
+    {
+     "name": "notice",
+     "evidence": "src/chat_widget.py:1163"
+    }
+   ],
+   "states": [],
+   "props": [
+    {
+     "name": "badge",
+     "note": "CAN ACT / READ-ONLY badge"
+    },
+    {
+     "name": "channel_tag",
+     "note": "Optional #channel tag"
+    }
+   ],
+   "raw-values": [
+    "V11",
+    "V24",
+    "V73",
+    "V99",
+    "V101",
+    "V102",
+    "V105",
+    "V112",
+    "V116",
+    "V120",
+    "V125",
+    "V138",
+    "V152",
+    "V153",
+    "V259",
+    "V274",
+    "V301",
+    "V391",
+    "V397",
+    "V402",
+    "V433",
+    "V434",
+    "V435",
+    "V449",
+    "V467",
+    "V475",
+    "V486",
+    "V496",
+    "V526",
+    "V528",
+    "V530",
+    "V531",
+    "V532",
+    "V533",
+    "V534",
+    "V535",
+    "V561",
+    "V575"
+   ],
+   "spec": "docs/design-system/components/message-and-exchange.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C26",
+   "record-id": "C26",
+   "name": "Roster shelf",
+   "kind": "composite",
+   "unit": "src/chat_widget.py:RosterShelf",
+   "path": "src/chat_widget.py",
+   "purpose": "Horizontal row of participant status chips with green/red connectivity dots",
+   "also-called": [
+    "RosterShelf"
+   ],
+   "uses": [
+    {
+     "id": "R994",
+     "evidence": "src/chat_widget.py:1909"
+    }
+   ],
+   "variants": [],
+   "states": [],
+   "props": [
+    {
+     "name": "participants",
+     "note": "List of (name, connected) tuples"
+    }
+   ],
+   "raw-values": [
+    "V5",
+    "V106",
+    "V107",
+    "V114",
+    "V139",
+    "V292",
+    "V353",
+    "V401",
+    "V413",
+    "V433",
+    "V488",
+    "V518",
+    "V525",
+    "V528",
+    "V531",
+    "V534"
+   ],
+   "spec": null,
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C67",
+   "record-id": "C67",
+   "name": "Sample metric widget",
+   "kind": "composite",
+   "unit": "src/base_widget.py:SampleMetricWidget",
+   "path": "src/base_widget.py",
+   "purpose": "Reference status card widget",
+   "uses": [
+    {
+     "id": "R1039",
+     "evidence": "src/dashboard.py:466"
+    }
+   ],
+   "variants": [],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/base_widget.py:461,469"
+    }
+   ],
+   "props": [],
+   "raw-values": [
+    "V1",
+    "V11",
+    "V99",
+    "V101",
+    "V104",
+    "V105",
+    "V115",
+    "V116",
+    "V149",
+    "V150",
+    "V152",
+    "V392",
+    "V435",
+    "V452",
+    "V454",
+    "V528",
+    "V533",
+    "V534",
+    "V535"
+   ],
+   "spec": null,
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W7",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C81",
+   "record-id": "C81",
+   "name": "Settings page",
+   "kind": "composite",
+   "unit": "src/settings_widget.py:SettingsPage",
+   "path": "src/settings_widget.py",
+   "purpose": "Dynamic settings form built from SettingsEditor.rows()",
+   "uses": [
+    {
+     "id": "R1322",
+     "evidence": "src/settings_widget.py:1290"
+    }
+   ],
+   "variants": [
+    {
+     "name": "unavailable",
+     "evidence": "src/settings_widget.py:919-927"
+    }
+   ],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/settings_widget.py:936,1045,1047,1103"
+    },
+    {
+     "name": "focus",
+     "evidence": "src/settings_widget.py:1013"
+    },
+    {
+     "name": "disabled",
+     "evidence": "src/settings_widget.py:1014,1028,1048,1049,1072,1088,1231"
+    }
+   ],
+   "props": [
+    {
+     "name": "page_title",
+     "note": "Agents or Display"
+    }
+   ],
+   "raw-values": [
+    "V1",
+    "V2",
+    "V84",
+    "V85",
+    "V94",
+    "V99",
+    "V100",
+    "V101",
+    "V103",
+    "V104",
+    "V108",
+    "V109",
+    "V110",
+    "V119",
+    "V120",
+    "V121",
+    "V124",
+    "V127",
+    "V128",
+    "V140",
+    "V155",
+    "V159",
+    "V211",
+    "V267",
+    "V302",
+    "V316",
+    "V318",
+    "V326",
+    "V327",
+    "V328",
+    "V330",
+    "V355",
+    "V359",
+    "V378",
+    "V391",
+    "V395",
+    "V433",
+    "V438",
+    "V439",
+    "V444",
+    "V448",
+    "V479",
+    "V501",
+    "V529",
+    "V531",
+    "V533",
+    "V536",
+    "V540"
+   ],
+   "spec": [
+    "docs/design-system/components/secondary-button.md",
+    "docs/design-system/components/settings-controls.md",
+    "docs/design-system/components/text-input.md"
+   ],
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W7",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C82",
+   "record-id": "C82",
+   "name": "Settings widget",
+   "kind": "composite",
+   "unit": "src/settings_widget.py:SettingsWidget",
+   "path": "src/settings_widget.py",
+   "purpose": "Tabbed Settings dashboard card hosting Target & trust, Agents, and Display pages",
+   "also-called": [
+    "SettingsWidget"
+   ],
+   "parts": [
+    {
+     "name": "SettingsPageBar",
+     "evidence": "src/settings_widget.py:1269",
+     "note": "the row of page buttons over the page stack"
+    }
+   ],
+   "uses": [
+    {
+     "id": "R1041",
+     "evidence": "src/dashboard.py:474"
+    }
+   ],
+   "variants": [],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/settings_widget.py:1317"
+    }
+   ],
+   "props": [
+    {
+     "name": "target_state",
+     "note": "passed to TargetTrustPage"
+    },
+    {
+     "name": "settings_editor",
+     "note": "passed to SettingsPage"
+    }
+   ],
+   "raw-values": [
+    "V21",
+    "V100",
+    "V112",
+    "V127",
+    "V151",
+    "V391",
+    "V434",
+    "V494",
+    "V529",
+    "V536"
+   ],
+   "spec": null,
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W7",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C85",
+   "record-id": "C85",
+   "name": "Step action bar",
+   "kind": "composite",
+   "unit": "src/task_widget.py:StepActionBar",
+   "path": "src/task_widget.py",
+   "purpose": "Footer action bar with Tick step, Skip, and + Add step buttons",
+   "also-called": [
+    "StepActionBar"
+   ],
+   "uses": [
+    {
+     "id": "R1329",
+     "evidence": "src/task_widget.py:591"
+    }
+   ],
+   "variants": [],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/task_widget.py:404"
+    },
+    {
+     "name": "pressed",
+     "evidence": "src/task_widget.py:405"
+    }
+   ],
+   "props": [],
+   "raw-values": [
+    "V1",
+    "V99",
+    "V100",
+    "V101",
+    "V104",
+    "V110",
+    "V126",
+    "V177",
+    "V392",
+    "V432",
+    "V452",
+    "V510",
+    "V528",
+    "V529",
+    "V534"
+   ],
+   "spec": "docs/design-system/components/secondary-button.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W7",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C84",
+   "record-id": "C84",
+   "name": "Step row",
+   "kind": "composite",
+   "unit": "src/task_widget.py:StepRow",
+   "path": "src/task_widget.py",
+   "purpose": "Step timeline row with StepNode, painted vertical rail, title, description, and meta",
+   "also-called": [
+    "StepRow"
+   ],
+   "parts": [
+    {
+     "name": "StepRail",
+     "evidence": "src/task_widget.py:294",
+     "note": "the 1px timeline line between nodes"
+    },
+    {
+     "name": "StepTitle",
+     "evidence": "src/task_widget.py:218",
+     "note": "the step's text; struck through when done or skipped"
+    },
+    {
+     "name": "StepMeta",
+     "evidence": "src/task_widget.py:237",
+     "note": "metadata chip, e.g. worker-891 · TS2305 in frame.ts · 38s"
+    }
+   ],
+   "uses": [
+    {
+     "id": "R1326",
+     "evidence": "src/task_widget.py:329"
+    }
+   ],
+   "variants": [
+    {
+     "name": "state",
+     "evidence": "src/task_widget.py:261-286"
+    }
+   ],
+   "states": [],
+   "props": [
+    {
+     "name": "state",
+     "note": "updates title strikeout, colour, and row tint"
+    }
+   ],
+   "raw-values": [
+    "V43",
+    "V102",
+    "V106",
+    "V123",
+    "V157",
+    "V247",
+    "V260",
+    "V282",
+    "V295",
+    "V296",
+    "V300",
+    "V327",
+    "V394",
+    "V432",
+    "V434",
+    "V437",
+    "V442",
+    "V500",
+    "V512",
+    "V528",
+    "V529",
+    "V530",
+    "V531",
+    "V551",
+    "V581",
+    "V589"
+   ],
+   "spec": "docs/design-system/components/list-row.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet",
+    "paint"
+   ],
+   "card": "W7",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C33",
+   "record-id": "C33",
+   "name": "Streaming markdown body",
+   "kind": "composite",
+   "unit": "src/hud.py:StreamingBody",
+   "path": "src/hud.py",
+   "purpose": "Column of sealed MathTextView chunks plus one live view for streaming replies",
+   "also-called": [
+    "StreamingBody"
+   ],
+   "uses": [
+    {
+     "id": "R1063",
+     "evidence": "src/hud.py:499"
+    }
+   ],
+   "variants": [],
+   "states": [],
+   "props": [
+    {
+     "name": "text",
+     "note": "Incremental markdown text"
+    }
+   ],
+   "raw-values": [
+    "V527",
+    "V542"
+   ],
+   "spec": "docs/design-system/components/message-and-exchange.md",
+   "status": "null (behind)",
+   "built-with": [
+    "qt-default"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C11",
+   "record-id": "C11",
+   "name": "Stroke",
+   "kind": "composite",
+   "unit": "src/overlay/drawing/qml/Stroke.qml",
+   "path": "src/overlay/drawing/qml/Stroke.qml",
+   "purpose": "QML delegate for line, arrow, path, ellipse, and mark strokes with draw_on, glow, colour_to, fade, and label chip",
+   "uses": [
+    {
+     "id": "R1240",
+     "evidence": "src/overlay/drawing/qml/DrawingLayer.qml:57-58"
+    }
+   ],
+   "variants": [
+    {
+     "name": "glow",
+     "evidence": "src/overlay/drawing/qml/Stroke.qml:106-176"
+    },
+    {
+     "name": "draw-on",
+     "evidence": "src/overlay/drawing/qml/Stroke.qml:89-100,197-204"
+    }
+   ],
+   "states": [],
+   "props": [
+    {
+     "name": "geometry",
+     "note": "svg, shaft_svg, heads_points, bounds, width_px"
+    },
+    {
+     "name": "props",
+     "note": "label and color"
+    }
+   ],
+   "raw-values": [
+    "V130",
+    "V182",
+    "V194",
+    "V195",
+    "V379",
+    "V384",
+    "V400",
+    "V554",
+    "V555",
+    "V579"
+   ],
+   "spec": "docs/design-system/components/drawings.md",
+   "status": "null (behind)",
+   "built-with": [
+    "qml"
+   ],
+   "card": "W4",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C72",
+   "record-id": "C72",
+   "name": "Swarm card",
+   "kind": "composite",
+   "unit": "src/inspector_views.py:SwarmCard",
+   "path": "src/inspector_views.py",
+   "purpose": "Card displaying a worker's status, query, tools, turns bar, and kept-work actions",
+   "also-called": [
+    "SwarmCard"
+   ],
+   "uses": [
+    {
+     "id": "R1088",
+     "evidence": "src/inspector_views.py:684"
+    }
+   ],
+   "variants": [
+    {
+     "name": "status",
+     "evidence": "src/inspector_views.py:312-391"
+    }
+   ],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/inspector_views.py:186,224,294"
+    },
+    {
+     "name": "disabled",
+     "evidence": "src/inspector_views.py:295"
+    }
+   ],
+   "props": [
+    {
+     "name": "status",
+     "note": "drives badge text/colour and progress bar colour"
+    },
+    {
+     "name": "kept",
+     "note": "shows kept work footer when present"
+    }
+   ],
+   "raw-values": [
+    "V2",
+    "V3",
+    "V7",
+    "V10",
+    "V27",
+    "V28",
+    "V86",
+    "V100",
+    "V101",
+    "V102",
+    "V103",
+    "V105",
+    "V106",
+    "V107",
+    "V108",
+    "V112",
+    "V113",
+    "V118",
+    "V119",
+    "V120",
+    "V122",
+    "V123",
+    "V124",
+    "V132",
+    "V133",
+    "V134",
+    "V139",
+    "V141",
+    "V147",
+    "V148",
+    "V154",
+    "V177",
+    "V180",
+    "V185",
+    "V186",
+    "V187",
+    "V188",
+    "V298",
+    "V325",
+    "V332",
+    "V350",
+    "V393",
+    "V396",
+    "V398",
+    "V415",
+    "V432",
+    "V435",
+    "V436",
+    "V442",
+    "V455",
+    "V462",
+    "V490",
+    "V528",
+    "V530",
+    "V531",
+    "V532",
+    "V535",
+    "V537",
+    "V541",
+    "V545",
+    "V571",
+    "V576",
+    "V585"
+   ],
+   "spec": "docs/design-system/components/card.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W7",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C74",
+   "record-id": "C74",
+   "name": "Swarm view",
+   "kind": "composite",
+   "unit": "src/inspector_views.py:SwarmView",
+   "path": "src/inspector_views.py",
+   "purpose": "Scrollable container of SwarmCards and cross-run Kept work section",
+   "also-called": [
+    "SwarmView"
+   ],
+   "uses": [
+    {
+     "id": "R1330",
+     "evidence": "src/task_widget.py:600"
+    }
+   ],
+   "variants": [],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/inspector_views.py:618"
+    }
+   ],
+   "props": [
+    {
+     "name": "demo",
+     "note": "populates sample workers when true"
+    }
+   ],
+   "raw-values": [
+    "V96",
+    "V102",
+    "V110",
+    "V123",
+    "V128",
+    "V273",
+    "V304",
+    "V316",
+    "V395",
+    "V396",
+    "V434",
+    "V435",
+    "V438",
+    "V439",
+    "V456",
+    "V473",
+    "V511",
+    "V528",
+    "V530",
+    "V531",
+    "V533"
+   ],
+   "spec": null,
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W7",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C80",
+   "record-id": "C80",
+   "name": "Target & trust page",
+   "kind": "composite",
+   "unit": "src/settings_widget.py:TargetTrustPage",
+   "path": "src/settings_widget.py",
+   "purpose": "Target & trust page for switching repos, reviewing trust checks, and revoking trust",
+   "also-called": [
+    "TargetTrustPage",
+    "Target & trust"
+   ],
+   "parts": [
+    {
+     "name": "TargetCard",
+     "evidence": "src/settings_widget.py:123",
+     "note": "the current target: path, Trusted or Read-only, where it came from, Trust this folder…"
+    },
+    {
+     "name": "LockedNote",
+     "evidence": "src/settings_widget.py:168",
+     "note": "the target was set at launch, so every Switch is disabled"
+    },
+    {
+     "name": "FolderList",
+     "evidence": "src/settings_widget.py:191",
+     "note": "one row per folder (FolderRow): path, state, Switch / Trust… / Review…, Revoke; Browse… under it"
+    },
+    {
+     "name": "ConfirmBar",
+     "evidence": "src/settings_widget.py:219",
+     "note": "inline Stop and switch / Stop and revoke, and Cancel, when runs would stop"
+    },
+    {
+     "name": "SettingsStatusLine",
+     "evidence": "src/settings_widget.py:264",
+     "note": "plain-text outcomes of a switch, trust or revoke"
+    },
+    {
+     "name": "ReviewView",
+     "evidence": "src/settings_widget.py:290",
+     "note": "what a folder needs before it's trusted; ‹ Back changes nothing"
+    },
+    {
+     "name": "ReviewRefusal",
+     "evidence": "src/settings_widget.py:304",
+     "note": "why a folder can't be trusted; confirm stays disabled"
+    },
+    {
+     "name": "IgnoreLines",
+     "evidence": "src/settings_widget.py:318",
+     "note": "offers to add __pycache__/ and .pytest_cache/ to .git/info/exclude"
+    },
+    {
+     "name": "InstructionsList",
+     "evidence": "src/settings_widget.py:340",
+     "note": "the repository's AGENTS.md and CLAUDE.md, with Open"
+    },
+    {
+     "name": "VerifyField",
+     "evidence": "src/settings_widget.py:378",
+     "note": "the command a close runs; blank means no tests"
+    },
+    {
+     "name": "ReviewConfirm",
+     "evidence": "src/settings_widget.py:399",
+     "note": "Trust this folder, or Save when already trusted"
+    }
+   ],
+   "uses": [
+    {
+     "id": "R1321",
+     "evidence": "src/settings_widget.py:1280"
+    }
+   ],
+   "variants": [
+    {
+     "name": "unavailable",
+     "evidence": "src/settings_widget.py:106-111"
+    },
+    {
+     "name": "review",
+     "evidence": "src/settings_widget.py:273-413"
+    }
+   ],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/settings_widget.py:146,210,242,251,285,403,562,797"
+    },
+    {
+     "name": "focus",
+     "evidence": "src/settings_widget.py:382"
+    },
+    {
+     "name": "disabled",
+     "evidence": "src/settings_widget.py:147,211,404,448-466,563,798"
+    }
+   ],
+   "props": [
+    {
+     "name": "target_state",
+     "note": "TargetState instance"
+    }
+   ],
+   "raw-values": [
+    "V1",
+    "V3",
+    "V8",
+    "V21",
+    "V23",
+    "V26",
+    "V91",
+    "V92",
+    "V93",
+    "V99",
+    "V100",
+    "V101",
+    "V104",
+    "V108",
+    "V109",
+    "V110",
+    "V112",
+    "V113",
+    "V115",
+    "V118",
+    "V121",
+    "V122",
+    "V124",
+    "V126",
+    "V127",
+    "V134",
+    "V155",
+    "V158",
+    "V178",
+    "V183",
+    "V184",
+    "V189",
+    "V214",
+    "V255",
+    "V269",
+    "V285",
+    "V287",
+    "V288",
+    "V289",
+    "V290",
+    "V291",
+    "V391",
+    "V392",
+    "V432",
+    "V433",
+    "V434",
+    "V435",
+    "V440",
+    "V441",
+    "V442",
+    "V446",
+    "V447",
+    "V450",
+    "V451",
+    "V453",
+    "V454",
+    "V456",
+    "V457",
+    "V463",
+    "V478",
+    "V491",
+    "V492",
+    "V493",
+    "V495",
+    "V508",
+    "V522",
+    "V524",
+    "V529",
+    "V531",
+    "V532",
+    "V533",
+    "V534",
+    "V535",
+    "V536",
+    "V540",
+    "V568"
+   ],
+   "spec": [
+    "docs/design-system/components/list-row.md",
+    "docs/design-system/components/secondary-button.md",
+    "docs/design-system/components/settings-controls.md",
+    "docs/design-system/components/text-input.md"
+   ],
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W7",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C12",
+   "record-id": "C12",
+   "name": "TextNote",
+   "kind": "composite",
+   "unit": "src/overlay/drawing/qml/TextNote.qml",
+   "path": "src/overlay/drawing/qml/TextNote.qml",
+   "purpose": "QML delegate for on-screen text notes in outline or plate style with math support",
+   "uses": [
+    {
+     "id": "R1236",
+     "evidence": "src/overlay/drawing/qml/DrawingLayer.qml:53"
+    }
+   ],
+   "variants": [
+    {
+     "name": "plate",
+     "evidence": "src/overlay/drawing/qml/TextNote.qml:32-40,64-76"
+    }
+   ],
+   "states": [],
+   "props": [
+    {
+     "name": "segments",
+     "note": "text and math segments"
+    },
+    {
+     "name": "props",
+     "note": "color and style"
+    }
+   ],
+   "raw-values": [
+    "V20",
+    "V74",
+    "V111",
+    "V162",
+    "V176",
+    "V179",
+    "V314",
+    "V399"
+   ],
+   "spec": "docs/design-system/components/drawings.md",
+   "status": "null (behind)",
+   "built-with": [
+    "qml"
+   ],
+   "card": "W4",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C27",
+   "record-id": "C27",
+   "name": "Transcript feed",
+   "kind": "composite",
+   "unit": "src/chat_widget.py:TranscriptFeed",
+   "path": "src/chat_widget.py",
+   "purpose": "Scrollable message feed with autoscroll to bottom",
+   "also-called": [
+    "TranscriptFeed"
+   ],
+   "uses": [
+    {
+     "id": "R995",
+     "evidence": "src/chat_widget.py:2010"
+    }
+   ],
+   "variants": [],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/chat_widget.py:1475"
+    }
+   ],
+   "props": [],
+   "raw-values": [
+    "V110",
+    "V128",
+    "V316",
+    "V318",
+    "V395",
+    "V437",
+    "V439",
+    "V448"
+   ],
+   "spec": null,
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C78",
+   "record-id": "C78",
+   "name": "Vision view",
+   "kind": "composite",
+   "unit": "src/inspector_views.py:VisionView",
+   "path": "src/inspector_views.py",
+   "purpose": "Vision tab wrapper around VisionCanvas",
+   "also-called": [
+    "VisionView"
+   ],
+   "uses": [
+    {
+     "id": "R1332",
+     "evidence": "src/task_widget.py:614"
+    }
+   ],
+   "variants": [],
+   "states": [],
+   "props": [],
+   "raw-values": [
+    "V10",
+    "V102",
+    "V107",
+    "V123",
+    "V147",
+    "V148",
+    "V393",
+    "V432",
+    "V435",
+    "V461",
+    "V473",
+    "V474",
+    "V528",
+    "V529",
+    "V530",
+    "V531",
+    "V534",
+    "V545"
+   ],
+   "spec": null,
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W7",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C65",
+   "record-id": "C65",
+   "name": "Widget header",
+   "kind": "composite",
+   "unit": "src/base_widget.py:WidgetHeader",
+   "path": "src/base_widget.py",
+   "purpose": "Draggable card header with grip, icon, title, badge, action slot, collapse, and close",
+   "also-called": [
+    "WidgetHeader"
+   ],
+   "parts": [
+    {
+     "name": "WidgetIcon",
+     "evidence": "src/base_widget.py:155",
+     "note": "LeadingSlot: the widget's icon"
+    },
+    {
+     "name": "WidgetTitle",
+     "evidence": "src/base_widget.py:159",
+     "note": "LeadingSlot: the widget's title"
+    },
+    {
+     "name": "WidgetBadge",
+     "evidence": "src/base_widget.py:165",
+     "note": "LeadingSlot: a count or status pill, e.g. 3/5, LIVE"
+    },
+    {
+     "name": "HeaderActionGroup",
+     "evidence": "src/base_widget.py:177",
+     "note": "TrailingSlot: widget-specific header buttons (+ Add Step, Pause, model switch)"
+    },
+    {
+     "name": "CollapseToggle",
+     "evidence": "src/base_widget.py:183",
+     "note": "TrailingSlot: folds the body into an anchored pill header"
+    },
+    {
+     "name": "close button",
+     "evidence": "src/base_widget.py:195",
+     "note": "TrailingSlot: closes the widget"
+    }
+   ],
+   "uses": [
+    {
+     "id": "R971",
+     "evidence": "src/base_widget.py:266"
+    }
+   ],
+   "variants": [],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/base_widget.py:190,202"
+    }
+   ],
+   "props": [
+    {
+     "name": "title",
+     "note": "header title, icon, and optional badge"
+    }
+   ],
+   "raw-values": [
+    "V11",
+    "V99",
+    "V100",
+    "V103",
+    "V105",
+    "V106",
+    "V109",
+    "V114",
+    "V133",
+    "V149",
+    "V152",
+    "V317",
+    "V320",
+    "V391",
+    "V394",
+    "V432",
+    "V434",
+    "V461",
+    "V504",
+    "V528",
+    "V529",
+    "V530",
+    "V533",
+    "V536",
+    "V541",
+    "V569"
+   ],
+   "spec": [
+    "docs/design-system/components/card.md",
+    "docs/design-system/components/header-bar.md"
+   ],
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W7",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C69",
+   "record-id": "C69",
+   "name": "Widget tray",
+   "kind": "composite",
+   "unit": "src/dashboard.py:WidgetTray",
+   "path": "src/dashboard.py",
+   "purpose": "TopBar tray managing widget pills, Reset Layout, and Idle Mode toggle",
+   "also-called": [
+    "WidgetTray"
+   ],
+   "uses": [],
+   "variants": [],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/dashboard.py:183,196"
+    }
+   ],
+   "props": [],
+   "raw-values": [
+    "V25",
+    "V87",
+    "V100",
+    "V102",
+    "V110",
+    "V113",
+    "V115",
+    "V116",
+    "V123",
+    "V178",
+    "V262",
+    "V279",
+    "V319",
+    "V392",
+    "V433",
+    "V440",
+    "V528",
+    "V531",
+    "V532"
+   ],
+   "spec": "docs/design-system/components/header-bar.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W7",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C75",
+   "record-id": "C75",
+   "name": "Work log entry",
+   "kind": "composite",
+   "unit": "src/inspector_views.py:WorkLogEntry",
+   "path": "src/inspector_views.py",
+   "purpose": "Single event or prompt-turn row in WorkLogView",
+   "also-called": [
+    "WorkLogEntry"
+   ],
+   "uses": [
+    {
+     "id": "R1090",
+     "evidence": "src/inspector_views.py:1132"
+    }
+   ],
+   "variants": [
+    {
+     "name": "category",
+     "evidence": "src/inspector_views.py:959-987"
+    }
+   ],
+   "states": [],
+   "props": [
+    {
+     "name": "category",
+     "note": "thinking, plan, tool, decision, prompt"
+    }
+   ],
+   "raw-values": [
+    "V24",
+    "V99",
+    "V103",
+    "V105",
+    "V107",
+    "V109",
+    "V132",
+    "V138",
+    "V168",
+    "V202",
+    "V212",
+    "V256",
+    "V293",
+    "V299",
+    "V357",
+    "V392",
+    "V433",
+    "V434",
+    "V437",
+    "V447",
+    "V449",
+    "V466",
+    "V480",
+    "V528",
+    "V529",
+    "V530",
+    "V531",
+    "V534",
+    "V545",
+    "V582"
+   ],
+   "spec": "docs/design-system/components/list-row.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W7",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C76",
+   "record-id": "C76",
+   "name": "Work log view",
+   "kind": "composite",
+   "unit": "src/inspector_views.py:WorkLogView",
+   "path": "src/inspector_views.py",
+   "purpose": "Filterable stream of orchestrator events and daily frontline transcripts",
+   "also-called": [
+    "WorkLogView"
+   ],
+   "parts": [
+    {
+     "name": "FilterBar",
+     "evidence": "src/inspector_views.py:1058",
+     "note": "pill toggles All, Thinking, Plan, Tools, with a count"
+    }
+   ],
+   "uses": [
+    {
+     "id": "R1331",
+     "evidence": "src/task_widget.py:605"
+    }
+   ],
+   "variants": [],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/inspector_views.py:1094,1155"
+    },
+    {
+     "name": "selected",
+     "evidence": "src/inspector_views.py:1144-1149"
+    }
+   ],
+   "props": [
+    {
+     "name": "current_filter",
+     "note": "All, Prompts, Thinking, Plan, Tools"
+    }
+   ],
+   "raw-values": [
+    "V3",
+    "V5",
+    "V99",
+    "V102",
+    "V108",
+    "V110",
+    "V112",
+    "V114",
+    "V118",
+    "V123",
+    "V128",
+    "V138",
+    "V156",
+    "V316",
+    "V395",
+    "V401",
+    "V433",
+    "V435",
+    "V437",
+    "V439",
+    "V443",
+    "V447",
+    "V456",
+    "V513",
+    "V528",
+    "V530",
+    "V531"
+   ],
+   "spec": null,
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W7",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C22",
+   "record-id": "C22",
+   "name": "Agent avatar",
+   "kind": "primitive",
+   "unit": "src/chat_widget.py:AgentAvatar",
+   "path": "src/chat_widget.py",
+   "purpose": "28x28 painted circular avatar badge with role/agent colour tint",
+   "also-called": [
+    "AgentAvatar"
+   ],
+   "uses": [
+    {
+     "id": "R989",
+     "evidence": "src/chat_widget.py:1123"
+    },
+    {
+     "id": "R990",
+     "evidence": "src/chat_widget.py:1236"
+    }
+   ],
+   "variants": [
+    {
+     "name": "user",
+     "evidence": "src/chat_widget.py:994"
+    },
+    {
+     "name": "agy",
+     "evidence": "src/chat_widget.py:998"
+    },
+    {
+     "name": "claude",
+     "evidence": "src/chat_widget.py:1002"
+    },
+    {
+     "name": "openclaw",
+     "evidence": "src/chat_widget.py:1006"
+    },
+    {
+     "name": "hermes",
+     "evidence": "src/chat_widget.py:1010"
+    }
+   ],
+   "states": [],
+   "props": [
+    {
+     "name": "name",
+     "note": "Determines glyph/initials and fill colour"
+    },
+    {
+     "name": "role",
+     "note": "User vs agent styling"
+    }
+   ],
+   "raw-values": [
+    "V137",
+    "V143",
+    "V145",
+    "V175",
+    "V231",
+    "V239",
+    "V252",
+    "V348",
+    "V557",
+    "V588"
+   ],
+   "spec": "docs/design-system/components/message-and-exchange.md",
+   "status": "null (behind)",
+   "built-with": [
+    "paint"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C1",
+   "record-id": "C1",
+   "name": "AmbientRunPill",
+   "kind": "primitive",
+   "unit": "src/overlay/ambient_pill.py:AmbientRunPill",
+   "path": "src/overlay/ambient_pill.py",
+   "purpose": "Holds run summary, notification expiry, and unread count for OverlayWindow",
+   "also-called": [
+    "AmbientRunPill",
+    "run pill"
+   ],
+   "uses": [],
+   "variants": [
+    {
+     "name": "notice",
+     "evidence": "src/overlay/ambient_pill.py:111-114"
+    }
+   ],
+   "states": [],
+   "props": [
+    {
+     "name": "run_id",
+     "note": "live run summary or hidden when None"
+    },
+    {
+     "name": "unread",
+     "note": "unread attention+ count"
+    }
+   ],
+   "raw-values": [],
+   "spec": [
+    "docs/design-system/components/chip-and-badge.md",
+    "docs/design-system/components/glass-surface.md",
+    "docs/design-system/components/pointer-and-run-pill.md"
+   ],
+   "status": "null (behind)",
+   "built-with": [
+    "paint"
+   ],
+   "card": "W4",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C51",
+   "record-id": "C51",
+   "name": "Camera mark",
+   "kind": "primitive",
+   "unit": "src/exchange_parts.py:CameraMark",
+   "path": "src/exchange_parts.py",
+   "purpose": "Small QPainter-drawn camera indicator label",
+   "also-called": [
+    "CameraMark"
+   ],
+   "uses": [
+    {
+     "id": "R1050",
+     "evidence": "src/exchange_parts.py:172"
+    }
+   ],
+   "variants": [],
+   "states": [],
+   "props": [],
+   "raw-values": [
+    "V64",
+    "V173",
+    "V242",
+    "V345",
+    "V407"
+   ],
+   "spec": null,
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet",
+    "paint"
+   ],
+   "card": "W6",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C59",
+   "record-id": "C59",
+   "name": "Camera toggle button",
+   "kind": "primitive",
+   "unit": "src/prompt_bar.py:CameraToggleButton",
+   "path": "src/prompt_bar.py",
+   "purpose": "Checkable vector camera toggle button",
+   "also-called": [
+    "CameraToggle"
+   ],
+   "uses": [
+    {
+     "id": "R1307",
+     "evidence": "src/prompt_bar.py:1320"
+    }
+   ],
+   "variants": [
+    {
+     "name": "checked",
+     "evidence": "src/prompt_bar.py:1132-1164"
+    }
+   ],
+   "states": [
+    {
+     "name": "default",
+     "evidence": "src/prompt_bar.py:1133"
+    },
+    {
+     "name": "hover",
+     "evidence": "src/prompt_bar.py:1133"
+    }
+   ],
+   "props": [],
+   "raw-values": [
+    "V17",
+    "V68",
+    "V315",
+    "V407"
+   ],
+   "spec": "docs/design-system/components/icon-button.md",
+   "status": "null (behind)",
+   "built-with": [
+    "paint"
+   ],
+   "card": "W6",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C28",
+   "record-id": "C28",
+   "name": "Chat text edit",
+   "kind": "primitive",
+   "unit": "src/chat_widget.py:ChatTextEdit",
+   "path": "src/chat_widget.py",
+   "purpose": "Auto-resizing QTextEdit (38-120px) submitting on Enter and inserting newline on Shift+Enter",
+   "also-called": [
+    "ChatTextEdit"
+   ],
+   "uses": [
+    {
+     "id": "R993",
+     "evidence": "src/chat_widget.py:1599"
+    }
+   ],
+   "variants": [],
+   "states": [
+    {
+     "name": "focus",
+     "evidence": "src/chat_widget.py:1556"
+    }
+   ],
+   "props": [],
+   "raw-values": [
+    "V1",
+    "V102",
+    "V104",
+    "V153",
+    "V181",
+    "V277",
+    "V320",
+    "V341",
+    "V394",
+    "V466",
+    "V528",
+    "V535"
+   ],
+   "spec": "docs/design-system/components/text-input.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C13",
+   "record-id": "C13",
+   "name": "ColourTo",
+   "kind": "primitive",
+   "unit": "src/overlay/drawing/qml/effects/ColourTo.qml",
+   "path": "src/overlay/drawing/qml/effects/ColourTo.qml",
+   "purpose": "QML ColorAnimation effect transitioning currentColor from fromColor to targetColor",
+   "uses": [
+    {
+     "id": "R1224",
+     "evidence": "src/overlay/drawing/qml/Caption.qml:115"
+    },
+    {
+     "id": "R1248",
+     "evidence": "src/overlay/drawing/qml/Highlight.qml:68"
+    },
+    {
+     "id": "R1258",
+     "evidence": "src/overlay/drawing/qml/Marker.qml:59"
+    },
+    {
+     "id": "R1266",
+     "evidence": "src/overlay/drawing/qml/Stroke.qml:83"
+    }
+   ],
+   "variants": [],
+   "states": [],
+   "props": [
+    {
+     "name": "effectData",
+     "note": "colour and duration_ms"
+    }
+   ],
+   "raw-values": [
+    "V117"
+   ],
+   "spec": "docs/design-system/components/drawings.md",
+   "status": "null (behind)",
+   "built-with": [
+    "qml"
+   ],
+   "card": "W4",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C14",
+   "record-id": "C14",
+   "name": "DrawOn",
+   "kind": "primitive",
+   "unit": "src/overlay/drawing/qml/effects/DrawOn.qml",
+   "path": "src/overlay/drawing/qml/effects/DrawOn.qml",
+   "purpose": "QML CurveRenderer Shape animating trim.end for highlight rectangles and marker arcs",
+   "uses": [
+    {
+     "id": "R1250",
+     "evidence": "src/overlay/drawing/qml/Highlight.qml:137"
+    },
+    {
+     "id": "R1260",
+     "evidence": "src/overlay/drawing/qml/Marker.qml:94"
+    }
+   ],
+   "variants": [
+    {
+     "name": "marker",
+     "evidence": "src/overlay/drawing/qml/effects/DrawOn.qml:60-88"
+    }
+   ],
+   "states": [],
+   "props": [
+    {
+     "name": "drawingKind",
+     "note": "highlight or marker"
+    }
+   ],
+   "raw-values": [
+    "V130"
+   ],
+   "spec": "docs/design-system/components/drawings.md",
+   "status": "null (behind)",
+   "built-with": [
+    "qml"
+   ],
+   "card": "W4",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C61",
+   "record-id": "C61",
+   "name": "Eliding label",
+   "kind": "primitive",
+   "unit": "src/artifacts_widget.py:ElidingLabel",
+   "path": "src/artifacts_widget.py",
+   "purpose": "QLabel subclass that elides plain text on paint",
+   "uses": [
+    {
+     "id": "R967",
+     "evidence": "src/artifacts_widget.py:354"
+    }
+   ],
+   "variants": [],
+   "states": [],
+   "props": [
+    {
+     "name": "text",
+     "note": "plain text elided to widget width"
+    }
+   ],
+   "raw-values": [],
+   "spec": null,
+   "status": "null (behind)",
+   "built-with": [
+    "paint"
+   ],
+   "card": "W7",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C79",
+   "record-id": "C79",
+   "name": "Eliding label",
+   "kind": "primitive",
+   "unit": "src/settings_widget.py:ElidingLabel",
+   "path": "src/settings_widget.py",
+   "purpose": "QLabel subclass that elides plain text on paint",
+   "uses": [
+    {
+     "id": "R1323",
+     "evidence": "src/settings_widget.py:138"
+    }
+   ],
+   "variants": [],
+   "states": [],
+   "props": [
+    {
+     "name": "text",
+     "note": "plain text elided to width"
+    }
+   ],
+   "raw-values": [],
+   "spec": null,
+   "status": "null (behind)",
+   "built-with": [
+    "paint"
+   ],
+   "card": "W7",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C15",
+   "record-id": "C15",
+   "name": "Fade",
+   "kind": "primitive",
+   "unit": "src/overlay/drawing/qml/effects/Fade.qml",
+   "path": "src/overlay/drawing/qml/effects/Fade.qml",
+   "purpose": "QML fade-in / fade-out NumberAnimation on target opacity driven by drawingState",
+   "uses": [
+    {
+     "id": "R1223",
+     "evidence": "src/overlay/drawing/qml/Caption.qml:105"
+    },
+    {
+     "id": "R1246",
+     "evidence": "src/overlay/drawing/qml/Highlight.qml:48"
+    },
+    {
+     "id": "R1256",
+     "evidence": "src/overlay/drawing/qml/Marker.qml:39"
+    },
+    {
+     "id": "R1262",
+     "evidence": "src/overlay/drawing/qml/Picture.qml:50"
+    },
+    {
+     "id": "R1265",
+     "evidence": "src/overlay/drawing/qml/Stroke.qml:74"
+    },
+    {
+     "id": "R1270",
+     "evidence": "src/overlay/drawing/qml/TextNote.qml:78"
+    }
+   ],
+   "variants": [
+    {
+     "name": "leaving",
+     "evidence": "src/overlay/drawing/qml/effects/Fade.qml:36-52",
+     "note": "QML drawing state, not one of the lens's eight states"
+    }
+   ],
+   "states": [],
+   "props": [
+    {
+     "name": "drawingState",
+     "note": "triggers fadeOutAnim on leaving"
+    }
+   ],
+   "raw-values": [
+    "V382"
+   ],
+   "spec": "docs/design-system/components/drawings.md",
+   "status": "null (behind)",
+   "built-with": [
+    "qml"
+   ],
+   "card": "W4",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C16",
+   "record-id": "C16",
+   "name": "Glow",
+   "kind": "primitive",
+   "unit": "src/overlay/drawing/qml/effects/Glow.qml",
+   "path": "src/overlay/drawing/qml/effects/Glow.qml",
+   "purpose": "QML MultiEffect blur glow behind highlight boxes and marker rings",
+   "uses": [
+    {
+     "id": "R1249",
+     "evidence": "src/overlay/drawing/qml/Highlight.qml:75"
+    },
+    {
+     "id": "R1259",
+     "evidence": "src/overlay/drawing/qml/Marker.qml:66"
+    }
+   ],
+   "variants": [
+    {
+     "name": "marker",
+     "evidence": "src/overlay/drawing/qml/effects/Glow.qml:51-63"
+    }
+   ],
+   "states": [],
+   "props": [
+    {
+     "name": "drawingKind",
+     "note": "highlight or marker"
+    }
+   ],
+   "raw-values": [
+    "V19",
+    "V78",
+    "V79",
+    "V117",
+    "V130",
+    "V380",
+    "V430"
+   ],
+   "spec": "docs/design-system/components/drawings.md",
+   "status": "null (behind)",
+   "built-with": [
+    "qml"
+   ],
+   "card": "W4",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C63",
+   "record-id": "C63",
+   "name": "Grip handle",
+   "kind": "primitive",
+   "unit": "src/base_widget.py:GripHandle",
+   "path": "src/base_widget.py",
+   "purpose": "6-dot vector drag grip painted with QPainter",
+   "also-called": [
+    "GripHandle"
+   ],
+   "uses": [
+    {
+     "id": "R970",
+     "evidence": "src/base_widget.py:151"
+    }
+   ],
+   "variants": [],
+   "states": [],
+   "props": [],
+   "raw-values": [
+    "V250",
+    "V344"
+   ],
+   "spec": "docs/design-system/components/card.md",
+   "status": "null (behind)",
+   "built-with": [
+    "paint"
+   ],
+   "card": "W7",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C5",
+   "record-id": "C5",
+   "name": "Group",
+   "kind": "primitive",
+   "unit": "src/overlay/drawing/qml/Group.qml",
+   "path": "src/overlay/drawing/qml/Group.qml",
+   "purpose": "No-op QML delegate for group rows (children are expanded into top-level rows by DrawingStore)",
+   "uses": [
+    {
+     "id": "R1239",
+     "evidence": "src/overlay/drawing/qml/DrawingLayer.qml:56"
+    }
+   ],
+   "variants": [],
+   "states": [],
+   "props": [],
+   "raw-values": [],
+   "spec": "docs/design-system/components/drawings.md",
+   "status": "null (behind)",
+   "built-with": [
+    "qml"
+   ],
+   "card": "W4",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C48",
+   "record-id": "C48",
+   "name": "HUD camera button",
+   "kind": "primitive",
+   "unit": "src/hud.py:HudCameraButton",
+   "path": "src/hud.py",
+   "purpose": "26x26 ghost screenshot toggle subclassing CameraToggleButton",
+   "also-called": [
+    "CameraToggle"
+   ],
+   "uses": [
+    {
+     "id": "R1079",
+     "evidence": "src/hud.py:3051"
+    }
+   ],
+   "variants": [],
+   "states": [],
+   "props": [],
+   "raw-values": [
+    "V315"
+   ],
+   "spec": "docs/design-system/components/icon-button.md",
+   "status": "null (behind)",
+   "built-with": [
+    "qt-default"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C44",
+   "record-id": "C44",
+   "name": "HUD close button",
+   "kind": "primitive",
+   "unit": "src/hud.py:HudCloseButton",
+   "path": "src/hud.py",
+   "purpose": "26x26 painted close button",
+   "uses": [
+    {
+     "id": "R1075",
+     "evidence": "src/hud.py:3012"
+    }
+   ],
+   "variants": [],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/hud.py:2516"
+    }
+   ],
+   "props": [],
+   "raw-values": [
+    "V17",
+    "V315"
+   ],
+   "spec": "docs/design-system/components/icon-button.md",
+   "status": "null (behind)",
+   "built-with": [
+    "paint"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C45",
+   "record-id": "C45",
+   "name": "HUD engine button",
+   "kind": "primitive",
+   "unit": "src/hud.py:HudEngineButton",
+   "path": "src/hud.py",
+   "purpose": "Painted toolbar button showing active engine glyph, name, and effort",
+   "also-called": [
+    "EngineLabel"
+   ],
+   "uses": [
+    {
+     "id": "R1078",
+     "evidence": "src/hud.py:3043"
+    }
+   ],
+   "variants": [],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/hud.py:2631"
+    }
+   ],
+   "props": [
+    {
+     "name": "engine_key",
+     "note": "Active engine glyph, name, effort"
+    }
+   ],
+   "raw-values": [
+    "V18",
+    "V39",
+    "V71",
+    "V116",
+    "V243",
+    "V321",
+    "V364",
+    "V405",
+    "V459",
+    "V539",
+    "V556",
+    "V558"
+   ],
+   "spec": null,
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet",
+    "paint"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C38",
+   "record-id": "C38",
+   "name": "HUD feed container",
+   "kind": "primitive",
+   "unit": "src/hud.py:FeedContainer",
+   "path": "src/hud.py",
+   "purpose": "Container QWidget caching sizeHint() during keep_width streaming updates",
+   "uses": [
+    {
+     "id": "R1069",
+     "evidence": "src/hud.py:1591"
+    }
+   ],
+   "variants": [],
+   "states": [],
+   "props": [],
+   "raw-values": [],
+   "spec": null,
+   "status": "null (behind)",
+   "built-with": [
+    "qt-default"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C41",
+   "record-id": "C41",
+   "name": "HUD keep-shown button",
+   "kind": "primitive",
+   "unit": "src/hud.py:HudKeepShownButton",
+   "path": "src/hud.py",
+   "purpose": "Checkable 26x26 painted eye button for keep-shown mode",
+   "also-called": [
+    "KeepShownButton"
+   ],
+   "uses": [
+    {
+     "id": "R1072",
+     "evidence": "src/hud.py:2993"
+    }
+   ],
+   "variants": [
+    {
+     "name": "checked",
+     "evidence": "src/hud.py:2367,2386"
+    }
+   ],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/hud.py:2366"
+    }
+   ],
+   "props": [
+    {
+     "name": "checked",
+     "note": "Toggles keep-shown eye pupil fill; no pressed or disabled rule"
+    }
+   ],
+   "raw-values": [
+    "V16",
+    "V315"
+   ],
+   "spec": "docs/design-system/components/icon-button.md",
+   "status": "null (behind)",
+   "built-with": [
+    "paint"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C43",
+   "record-id": "C43",
+   "name": "HUD minimize button",
+   "kind": "primitive",
+   "unit": "src/hud.py:HudMinimizeButton",
+   "path": "src/hud.py",
+   "purpose": "26x26 painted minimize button",
+   "also-called": [
+    "MinimizeButton"
+   ],
+   "uses": [
+    {
+     "id": "R1074",
+     "evidence": "src/hud.py:3006"
+    }
+   ],
+   "variants": [],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/hud.py:2481"
+    }
+   ],
+   "props": [],
+   "raw-values": [
+    "V69",
+    "V315"
+   ],
+   "spec": "docs/design-system/components/icon-button.md",
+   "status": "null (behind)",
+   "built-with": [
+    "paint"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C42",
+   "record-id": "C42",
+   "name": "HUD pin button",
+   "kind": "primitive",
+   "unit": "src/hud.py:HudPinButton",
+   "path": "src/hud.py",
+   "purpose": "Checkable 26x26 painted pushpin button for pinning HUD position",
+   "also-called": [
+    "PinButton"
+   ],
+   "uses": [
+    {
+     "id": "R1073",
+     "evidence": "src/hud.py:2999"
+    }
+   ],
+   "variants": [
+    {
+     "name": "checked",
+     "evidence": "src/hud.py:2422"
+    }
+   ],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/hud.py:2421"
+    }
+   ],
+   "props": [
+    {
+     "name": "checked",
+     "note": "Toggles pin state and tooltip; no pressed or disabled rule"
+    }
+   ],
+   "raw-values": [
+    "V16",
+    "V315"
+   ],
+   "spec": "docs/design-system/components/icon-button.md",
+   "status": "null (behind)",
+   "built-with": [
+    "paint"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C46",
+   "record-id": "C46",
+   "name": "HUD prompt box",
+   "kind": "primitive",
+   "unit": "src/hud.py:HudPromptBox",
+   "path": "src/hud.py",
+   "purpose": "Rounded QFrame painting HUD prompt box fill and focus ring",
+   "also-called": [
+    "PromptBox"
+   ],
+   "uses": [
+    {
+     "id": "R1076",
+     "evidence": "src/hud.py:3021"
+    }
+   ],
+   "variants": [],
+   "states": [
+    {
+     "name": "focus",
+     "evidence": "src/hud.py:2720-2732"
+    }
+   ],
+   "props": [],
+   "raw-values": [
+    "V115",
+    "V191",
+    "V406"
+   ],
+   "spec": "docs/design-system/components/text-input.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet",
+    "paint"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C47",
+   "record-id": "C47",
+   "name": "HUD prompt edit",
+   "kind": "primitive",
+   "unit": "src/hud.py:HudPromptEdit",
+   "path": "src/hud.py",
+   "purpose": "Multi-line prompt input subclassing PromptTextEdit",
+   "also-called": [
+    "HudPromptEdit"
+   ],
+   "uses": [
+    {
+     "id": "R1077",
+     "evidence": "src/hud.py:3027"
+    }
+   ],
+   "variants": [],
+   "states": [],
+   "props": [],
+   "raw-values": [
+    "V322",
+    "V538",
+    "V586"
+   ],
+   "spec": "docs/design-system/components/text-input.md",
+   "status": "null (behind)",
+   "built-with": [
+    "qt-default"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C49",
+   "record-id": "C49",
+   "name": "HUD send button",
+   "kind": "primitive",
+   "unit": "src/hud.py:HudSendButton",
+   "path": "src/hud.py",
+   "purpose": "30x30 painted send arrow button",
+   "also-called": [
+    "SendPill"
+   ],
+   "uses": [
+    {
+     "id": "R1080",
+     "evidence": "src/hud.py:3065"
+    }
+   ],
+   "variants": [
+    {
+     "name": "active",
+     "evidence": "src/hud.py:2776"
+    }
+   ],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/hud.py:2776"
+    }
+   ],
+   "props": [
+    {
+     "name": "has_content",
+     "note": "Highlights arrow when prompt non-empty"
+    }
+   ],
+   "raw-values": [
+    "V60",
+    "V349"
+   ],
+   "spec": "docs/design-system/components/icon-button.md",
+   "status": "null (behind)",
+   "built-with": [
+    "paint"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C40",
+   "record-id": "C40",
+   "name": "HUD target chip",
+   "kind": "primitive",
+   "unit": "src/hud.py:HudTargetChip",
+   "path": "src/hud.py",
+   "purpose": "Painted button toggling Middle-man vs Frontline target",
+   "also-called": [
+    "TargetChip"
+   ],
+   "uses": [
+    {
+     "id": "R1071",
+     "evidence": "src/hud.py:2983"
+    }
+   ],
+   "variants": [
+    {
+     "name": "middleman",
+     "evidence": "src/hud.py:2289"
+    },
+    {
+     "name": "frontline",
+     "evidence": "src/hud.py:2308"
+    }
+   ],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/hud.py:2258,2282-2287"
+    }
+   ],
+   "props": [
+    {
+     "name": "target",
+     "note": "middleman or frontline; no pressed or disabled rule"
+    }
+   ],
+   "raw-values": [
+    "V70",
+    "V72",
+    "V160",
+    "V213",
+    "V217",
+    "V253",
+    "V319",
+    "V363",
+    "V405",
+    "V417",
+    "V421",
+    "V459",
+    "V539"
+   ],
+   "spec": "docs/design-system/components/chip-and-badge.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet",
+    "paint"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C32",
+   "record-id": "C32",
+   "name": "HUD tool line",
+   "kind": "primitive",
+   "unit": "src/hud.py:ToolLine",
+   "path": "src/hud.py",
+   "purpose": "Muted italic QLabel summarizing consecutive tool parts for an agent",
+   "also-called": [
+    "ToolLine"
+   ],
+   "uses": [
+    {
+     "id": "R1068",
+     "evidence": "src/hud.py:1466"
+    }
+   ],
+   "variants": [],
+   "states": [],
+   "props": [
+    {
+     "name": "agent",
+     "note": "Agent name"
+    },
+    {
+     "name": "names",
+     "note": "Tool names"
+    }
+   ],
+   "raw-values": [
+    "V528",
+    "V529"
+   ],
+   "spec": "docs/design-system/components/message-and-exchange.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C21",
+   "record-id": "C21",
+   "name": "Markdown and math text view",
+   "kind": "primitive",
+   "unit": "src/chat_widget.py:MathTextView",
+   "path": "src/chat_widget.py",
+   "purpose": "Read-only QTextBrowser displaying markdown_document with heightForWidth cache, deferred math rebuild, and LaTeX-preserving copy",
+   "also-called": [
+    "PartBody"
+   ],
+   "note": "the reply's text in the HUD and chat: Markdown and math, selectable, copies formulas as LaTeX",
+   "uses": [
+    {
+     "id": "R966",
+     "evidence": "src/artifacts_widget.py:205"
+    },
+    {
+     "id": "R988",
+     "evidence": "src/chat_widget.py:1104"
+    },
+    {
+     "id": "R1060",
+     "evidence": "src/hud.py:297"
+    },
+    {
+     "id": "R1062",
+     "evidence": "src/hud.py:445"
+    },
+    {
+     "id": "R1303",
+     "evidence": "src/prompt_bar.py:166"
+    }
+   ],
+   "variants": [
+    {
+     "name": "pending_mark",
+     "evidence": "src/chat_widget.py:518"
+    }
+   ],
+   "states": [],
+   "props": [
+    {
+     "name": "text_color",
+     "note": "Sets foreground text colour and math render colour"
+    },
+    {
+     "name": "defer_math_rebuild_ms",
+     "note": "Debounces math document rebuild on resize"
+    }
+   ],
+   "raw-values": [
+    "V99",
+    "V241",
+    "V366",
+    "V368",
+    "V370",
+    "V374",
+    "V538",
+    "V542",
+    "V550"
+   ],
+   "spec": "docs/design-system/components/message-and-exchange.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C57",
+   "record-id": "C57",
+   "name": "Model badge button",
+   "kind": "primitive",
+   "unit": "src/prompt_bar.py:ModelBadgeButton",
+   "path": "src/prompt_bar.py",
+   "purpose": "Vector/pill engine badge button",
+   "also-called": [
+    "ModelBadge"
+   ],
+   "uses": [
+    {
+     "id": "R1305",
+     "evidence": "src/prompt_bar.py:1300"
+    }
+   ],
+   "variants": [
+    {
+     "name": "compact",
+     "evidence": "src/prompt_bar.py:1008-1026"
+    }
+   ],
+   "states": [
+    {
+     "name": "default",
+     "evidence": "src/prompt_bar.py:853,1040"
+    },
+    {
+     "name": "hover",
+     "evidence": "src/prompt_bar.py:862,1040,1361"
+    }
+   ],
+   "props": [
+    {
+     "name": "engine_key",
+     "note": "Selects icon glyph or pill colour/label"
+    }
+   ],
+   "raw-values": [
+    "V61",
+    "V343",
+    "V347",
+    "V556"
+   ],
+   "spec": "docs/design-system/components/chip-and-badge.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet",
+    "paint"
+   ],
+   "card": "W6",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C8",
+   "record-id": "C8",
+   "name": "NoteText",
+   "kind": "primitive",
+   "unit": "src/overlay/drawing/qml/NoteText.qml",
+   "path": "src/overlay/drawing/qml/NoteText.qml",
+   "purpose": "QML mixed text and inline/display math layout used by TextNote and Caption",
+   "uses": [
+    {
+     "id": "R1222",
+     "evidence": "src/overlay/drawing/qml/Caption.qml:121"
+    },
+    {
+     "id": "R1269",
+     "evidence": "src/overlay/drawing/qml/TextNote.qml:85"
+    }
+   ],
+   "variants": [
+    {
+     "name": "isCaption",
+     "evidence": "src/overlay/drawing/qml/NoteText.qml:160-214"
+    }
+   ],
+   "states": [],
+   "props": [
+    {
+     "name": "segments",
+     "note": "text and math segment dicts"
+    }
+   ],
+   "raw-values": [
+    "V131",
+    "V162",
+    "V547",
+    "V548",
+    "V549"
+   ],
+   "spec": "docs/design-system/components/drawings.md",
+   "status": "null (behind)",
+   "built-with": [
+    "qml"
+   ],
+   "card": "W4",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C52",
+   "record-id": "C52",
+   "name": "Part meta label",
+   "kind": "primitive",
+   "unit": "src/exchange_parts.py:make_part_meta_label",
+   "path": "src/exchange_parts.py",
+   "purpose": "Factory for muted ExchangePartHeader QLabel",
+   "also-called": [
+    "PartLabel"
+   ],
+   "uses": [
+    {
+     "id": "R1061",
+     "evidence": "src/hud.py:435"
+    },
+    {
+     "id": "R1302",
+     "evidence": "src/prompt_bar.py:150"
+    }
+   ],
+   "variants": [],
+   "states": [],
+   "props": [],
+   "raw-values": [
+    "V528",
+    "V531",
+    "V534"
+   ],
+   "spec": "docs/design-system/components/message-and-exchange.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W6",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C9",
+   "record-id": "C9",
+   "name": "Picture",
+   "kind": "primitive",
+   "unit": "src/overlay/drawing/qml/Picture.qml",
+   "path": "src/overlay/drawing/qml/Picture.qml",
+   "purpose": "QML delegate for figure images with contain/stretch fit and projective Matrix4x4 transform",
+   "uses": [
+    {
+     "id": "R1238",
+     "evidence": "src/overlay/drawing/qml/DrawingLayer.qml:55"
+    }
+   ],
+   "variants": [
+    {
+     "name": "projective-matrix",
+     "evidence": "src/overlay/drawing/qml/Picture.qml:34-48"
+    }
+   ],
+   "states": [],
+   "props": [
+    {
+     "name": "geometry",
+     "note": "x, y, w, h, optional matrix"
+    },
+    {
+     "name": "props",
+     "note": "fit mode"
+    }
+   ],
+   "raw-values": [],
+   "spec": "docs/design-system/components/drawings.md",
+   "status": "null (behind)",
+   "built-with": [
+    "qml"
+   ],
+   "card": "W4",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C18",
+   "record-id": "C18",
+   "name": "Pointer",
+   "kind": "primitive",
+   "unit": "src/overlay/pointer.py:Pointer",
+   "path": "src/overlay/pointer.py",
+   "purpose": "Holds pointer position, angle, scale, colour, mode, and visual state (#043)",
+   "also-called": [
+    "ShadowPointer",
+    "pointer"
+   ],
+   "uses": [],
+   "variants": [
+    {
+     "name": "thinking",
+     "evidence": "src/overlay/pointer.py:176-177"
+    },
+    {
+     "name": "approval_waiting",
+     "evidence": "src/overlay/pointer.py:178-179"
+    }
+   ],
+   "states": [],
+   "props": [
+    {
+     "name": "cursor_state",
+     "note": "idle, thinking, run_active, approval_waiting"
+    }
+   ],
+   "raw-values": [],
+   "spec": "docs/design-system/components/pointer-and-run-pill.md",
+   "status": "null (behind)",
+   "built-with": [
+    "paint"
+   ],
+   "card": "W4",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C55",
+   "record-id": "C55",
+   "name": "Prompt bar container",
+   "kind": "primitive",
+   "unit": "src/prompt_bar.py:PromptBarContainer",
+   "path": "src/prompt_bar.py",
+   "purpose": "Capsule container painting surface fill, focus border, and forwarding edge-drag mouse events",
+   "uses": [
+    {
+     "id": "R1304",
+     "evidence": "src/prompt_bar.py:1294"
+    }
+   ],
+   "variants": [],
+   "states": [
+    {
+     "name": "default",
+     "evidence": "src/prompt_bar.py:678"
+    },
+    {
+     "name": "focus",
+     "evidence": "src/prompt_bar.py:674,686"
+    }
+   ],
+   "props": [],
+   "raw-values": [
+    "V390",
+    "V406"
+   ],
+   "spec": "docs/design-system/components/text-input.md",
+   "status": "null (behind)",
+   "built-with": [
+    "paint"
+   ],
+   "card": "W6",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C56",
+   "record-id": "C56",
+   "name": "Prompt text edit",
+   "kind": "primitive",
+   "unit": "src/prompt_bar.py:PromptTextEdit",
+   "path": "src/prompt_bar.py",
+   "purpose": "Multi-line QPlainTextEdit shared between capsule and HUD",
+   "uses": [
+    {
+     "id": "R1306",
+     "evidence": "src/prompt_bar.py:1309"
+    }
+   ],
+   "variants": [],
+   "states": [
+    {
+     "name": "default",
+     "evidence": "src/prompt_bar.py:791"
+    },
+    {
+     "name": "focus",
+     "evidence": "src/prompt_bar.py:799-809"
+    }
+   ],
+   "props": [],
+   "raw-values": [
+    "V146",
+    "V551"
+   ],
+   "spec": "docs/design-system/components/text-input.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W6",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C17",
+   "record-id": "C17",
+   "name": "Pulse",
+   "kind": "primitive",
+   "unit": "src/overlay/drawing/qml/effects/Pulse.qml",
+   "path": "src/overlay/drawing/qml/effects/Pulse.qml",
+   "purpose": "QML infinite SequentialAnimation pulsing target scale while animate is true",
+   "uses": [
+    {
+     "id": "R1247",
+     "evidence": "src/overlay/drawing/qml/Highlight.qml:57"
+    },
+    {
+     "id": "R1257",
+     "evidence": "src/overlay/drawing/qml/Marker.qml:48"
+    }
+   ],
+   "variants": [
+    {
+     "name": "animate",
+     "evidence": "src/overlay/drawing/qml/effects/Pulse.qml:22",
+     "note": "QML drawing state, not one of the lens's eight states"
+    }
+   ],
+   "states": [],
+   "props": [
+    {
+     "name": "animate",
+     "note": "enables pulse loop"
+    }
+   ],
+   "raw-values": [
+    "V381"
+   ],
+   "spec": "docs/design-system/components/drawings.md",
+   "status": "null (behind)",
+   "built-with": [
+    "qml"
+   ],
+   "card": "W4",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C91",
+   "record-id": "C91",
+   "name": "QCheckBox (used directly)",
+   "kind": "primitive",
+   "outside": [
+    "X94"
+   ],
+   "path": null,
+   "purpose": "Qt's QCheckBox, used without a project wrapper: gitignore and flag setting checkboxes",
+   "at": [
+    "src/settings_widget.py:326",
+    "src/settings_widget.py:1036"
+   ],
+   "uses": [],
+   "variants": [],
+   "states": [],
+   "props": [],
+   "raw-values": [],
+   "spec": "docs/design-system/components/qt-widgets-used-directly.md",
+   "status": "null (behind)",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C92",
+   "record-id": "C92",
+   "name": "QComboBox (used directly)",
+   "kind": "primitive",
+   "outside": [
+    "X94"
+   ],
+   "path": null,
+   "purpose": "Qt's QComboBox, used without a project wrapper: choice setting dropdown",
+   "at": [
+    "src/settings_widget.py:1021"
+   ],
+   "uses": [],
+   "variants": [],
+   "states": [],
+   "props": [],
+   "raw-values": [],
+   "spec": "docs/design-system/components/qt-widgets-used-directly.md",
+   "status": "null (behind)",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C93",
+   "record-id": "C93",
+   "name": "QDoubleSpinBox (used directly)",
+   "kind": "primitive",
+   "outside": [
+    "X94"
+   ],
+   "path": null,
+   "purpose": "Qt's QDoubleSpinBox, used without a project wrapper: seconds and fraction inputs",
+   "at": [
+    "src/settings_widget.py:1055"
+   ],
+   "uses": [],
+   "variants": [],
+   "states": [],
+   "props": [],
+   "raw-values": [],
+   "spec": "docs/design-system/components/qt-widgets-used-directly.md",
+   "status": "null (behind)",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C94",
+   "record-id": "C94",
+   "name": "QFrame (used directly)",
+   "kind": "primitive",
+   "outside": [
+    "X86",
+    "X94"
+   ],
+   "path": null,
+   "purpose": "Qt's QFrame, used without a project wrapper: SendDivider hairline between camera and send; bubbles, cards, chips, and separator; container, top_bar, top_strip, toolbar, vertical separator; kept section, tool output box, divider; target card, confirm bar, and review sections; ticker separator line; topbar vertical divider; vertical divider",
+   "at": [
+    "src/chat_widget.py:1097",
+    "src/chat_widget.py:1162",
+    "src/chat_widget.py:1240",
+    "src/chat_widget.py:1269",
+    "src/chat_widget.py:1433",
+    "src/chat_widget.py:1727",
+    "src/chat_widget.py:1779",
+    "src/chat_widget.py:1914",
+    "src/hud.py:2935",
+    "src/hud.py:2965",
+    "src/hud.py:2974",
+    "src/hud.py:3034",
+    "src/hud.py:3060",
+    "src/prompt_bar.py:1329",
+    "src/artifacts_widget.py:237",
+    "src/dashboard.py:243",
+    "src/inspector_views.py:627",
+    "src/inspector_views.py:962",
+    "src/inspector_views.py:1080",
+    "src/settings_widget.py:123",
+    "src/settings_widget.py:219",
+    "src/settings_widget.py:318",
+    "src/settings_widget.py:340",
+    "src/settings_widget.py:365",
+    "src/task_widget.py:453"
+   ],
+   "uses": [],
+   "variants": [],
+   "states": [],
+   "props": [],
+   "raw-values": [],
+   "spec": "docs/design-system/components/qt-widgets-used-directly.md",
+   "status": "null (behind)",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C95",
+   "record-id": "C95",
+   "name": "QLabel (used directly)",
+   "kind": "primitive",
+   "outside": [
+    "X86",
+    "X94"
+   ],
+   "path": null,
+   "purpose": "Qt's QLabel, used without a project wrapper: ResponseCard header, status, and action labels; camera mark base, part meta header, surface chip, time label, and prompt title; card/row/log/vision labels; cards, headers, status, form labels, meta; header icon, title, badge, and sample metric labels; headers, timestamps, badges, status, and labels; part notes, elevation labels, artifact labels/thumbnails, exchange status; step title/desc/meta, ticker text, empty notice; tray label, brand sparkle/title, task label, step badge, stats; version, list note, empty/loading/figure placeholders, status, day headers, subtitle",
+   "at": [
+    "src/chat_widget.py:567",
+    "src/chat_widget.py:1043",
+    "src/chat_widget.py:1048",
+    "src/chat_widget.py:1056",
+    "src/chat_widget.py:1112",
+    "src/chat_widget.py:1134",
+    "src/chat_widget.py:1142",
+    "src/chat_widget.py:1150",
+    "src/chat_widget.py:1155",
+    "src/chat_widget.py:1253",
+    "src/chat_widget.py:1257",
+    "src/chat_widget.py:1263",
+    "src/chat_widget.py:1276",
+    "src/chat_widget.py:1287",
+    "src/chat_widget.py:1348",
+    "src/chat_widget.py:1451",
+    "src/chat_widget.py:1617",
+    "src/chat_widget.py:1625",
+    "src/chat_widget.py:1683",
+    "src/chat_widget.py:1693",
+    "src/chat_widget.py:1699",
+    "src/chat_widget.py:1717",
+    "src/chat_widget.py:1769",
+    "src/chat_widget.py:1775",
+    "src/hud.py:460",
+    "src/hud.py:637",
+    "src/hud.py:647",
+    "src/hud.py:664",
+    "src/hud.py:675",
+    "src/hud.py:692",
+    "src/hud.py:701",
+    "src/hud.py:710",
+    "src/hud.py:767",
+    "src/hud.py:1001",
+    "src/hud.py:1014",
+    "src/hud.py:1026",
+    "src/hud.py:1039",
+    "src/hud.py:1050",
+    "src/hud.py:1112",
+    "src/hud.py:1359",
+    "src/exchange_parts.py:103",
+    "src/exchange_parts.py:135",
+    "src/exchange_parts.py:160",
+    "src/exchange_parts.py:178",
+    "src/exchange_parts.py:188",
+    "src/prompt_bar.py:135",
+    "src/prompt_bar.py:182",
+    "src/prompt_bar.py:194",
+    "src/artifacts_widget.py:124",
+    "src/artifacts_widget.py:161",
+    "src/artifacts_widget.py:177",
+    "src/artifacts_widget.py:184",
+    "src/artifacts_widget.py:190",
+    "src/artifacts_widget.py:246",
+    "src/artifacts_widget.py:340",
+    "src/artifacts_widget.py:360",
+    "src/base_widget.py:155",
+    "src/base_widget.py:159",
+    "src/base_widget.py:165",
+    "src/base_widget.py:443",
+    "src/base_widget.py:445",
+    "src/dashboard.py:164",
+    "src/dashboard.py:233",
+    "src/dashboard.py:237",
+    "src/dashboard.py:252",
+    "src/dashboard.py:261",
+    "src/dashboard.py:310",
+    "src/inspector_views.py:197",
+    "src/inspector_views.py:201",
+    "src/inspector_views.py:205",
+    "src/inspector_views.py:212",
+    "src/inspector_views.py:234",
+    "src/inspector_views.py:243",
+    "src/inspector_views.py:253",
+    "src/inspector_views.py:271",
+    "src/inspector_views.py:275",
+    "src/inspector_views.py:286",
+    "src/inspector_views.py:538",
+    "src/inspector_views.py:636",
+    "src/inspector_views.py:659",
+    "src/inspector_views.py:919",
+    "src/inspector_views.py:939",
+    "src/inspector_views.py:949",
+    "src/inspector_views.py:969",
+    "src/inspector_views.py:979",
+    "src/inspector_views.py:1073",
+    "src/inspector_views.py:1110",
+    "src/inspector_views.py:1463",
+    "src/inspector_views.py:1471",
+    "src/inspector_views.py:1488",
+    "src/settings_widget.py:107",
+    "src/settings_widget.py:134",
+    "src/settings_widget.py:158",
+    "src/settings_widget.py:162",
+    "src/settings_widget.py:168",
+    "src/settings_widget.py:179",
+    "src/settings_widget.py:228",
+    "src/settings_widget.py:264",
+    "src/settings_widget.py:296",
+    "src/settings_widget.py:304",
+    "src/settings_widget.py:330",
+    "src/settings_widget.py:348",
+    "src/settings_widget.py:352",
+    "src/settings_widget.py:374",
+    "src/settings_widget.py:386",
+    "src/settings_widget.py:554",
+    "src/settings_widget.py:784",
+    "src/settings_widget.py:920",
+    "src/settings_widget.py:951",
+    "src/settings_widget.py:974",
+    "src/settings_widget.py:997",
+    "src/settings_widget.py:1085",
+    "src/settings_widget.py:1112",
+    "src/task_widget.py:218",
+    "src/task_widget.py:223",
+    "src/task_widget.py:237",
+    "src/task_widget.py:446",
+    "src/task_widget.py:505"
+   ],
+   "uses": [],
+   "variants": [],
+   "states": [],
+   "props": [],
+   "raw-values": [],
+   "spec": "docs/design-system/components/qt-widgets-used-directly.md",
+   "status": "null (behind)",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C96",
+   "record-id": "C96",
+   "name": "QLineEdit (used directly)",
+   "kind": "primitive",
+   "outside": [
+    "X86",
+    "X94"
+   ],
+   "path": null,
+   "purpose": "Qt's QLineEdit, used without a project wrapper: EmptyOrchestrationView direct launcher input; verify command and text setting inputs",
+   "at": [
+    "src/chat_widget.py:1739",
+    "src/settings_widget.py:378",
+    "src/settings_widget.py:1007"
+   ],
+   "uses": [],
+   "variants": [],
+   "states": [],
+   "props": [],
+   "raw-values": [],
+   "spec": "docs/design-system/components/qt-widgets-used-directly.md",
+   "status": "null (behind)",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C97",
+   "record-id": "C97",
+   "name": "QListWidget (used directly)",
+   "kind": "primitive",
+   "outside": [
+    "X94"
+   ],
+   "path": null,
+   "purpose": "Qt's QListWidget, used without a project wrapper: artifact list",
+   "at": [
+    "src/artifacts_widget.py:153"
+   ],
+   "uses": [],
+   "variants": [],
+   "states": [],
+   "props": [],
+   "raw-values": [],
+   "spec": "docs/design-system/components/qt-widgets-used-directly.md",
+   "status": "null (behind)",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C98",
+   "record-id": "C98",
+   "name": "QMenu (used directly)",
+   "kind": "primitive",
+   "outside": [
+    "X93"
+   ],
+   "path": null,
+   "purpose": "Qt's QMenu, used without a project wrapper: parentless tray context menu",
+   "at": [
+    "src/tray.py:198"
+   ],
+   "uses": [],
+   "variants": [],
+   "states": [],
+   "props": [],
+   "raw-values": [],
+   "spec": [
+    "docs/design-system/components/qt-widgets-used-directly.md",
+    "docs/design-system/components/tray-icon.md"
+   ],
+   "status": "null (behind)",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C99",
+   "record-id": "C99",
+   "name": "QProgressBar (used directly)",
+   "kind": "primitive",
+   "outside": [
+    "X94"
+   ],
+   "path": null,
+   "purpose": "Qt's QProgressBar, used without a project wrapper: worker turn progress meter",
+   "at": [
+    "src/inspector_views.py:258"
+   ],
+   "uses": [],
+   "variants": [],
+   "states": [],
+   "props": [],
+   "raw-values": [],
+   "spec": "docs/design-system/components/qt-widgets-used-directly.md",
+   "status": "null (behind)",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C100",
+   "record-id": "C100",
+   "name": "QPushButton (used directly)",
+   "kind": "primitive",
+   "outside": [
+    "X86",
+    "X94"
+   ],
+   "path": null,
+   "purpose": "Qt's QPushButton, used without a project wrapper: ElevationCard Approve/Decline and ArtifactRow Open/Save as; Reset Layout, Idle Mode, Stop run, Restart, Extend, Esc close; Tick, Skip, Add step, and tab strip buttons; action, folder row, Clear, and page nav buttons; approval actions, send, start run, engine toggle, room tabs; collapse, close, Refresh, Inspect Details; refresh, version prev/next, Open, Save as; terminate, Open folder, Discard, filter buttons",
+   "at": [
+    "src/chat_widget.py:1302",
+    "src/chat_widget.py:1313",
+    "src/chat_widget.py:1323",
+    "src/chat_widget.py:1603",
+    "src/chat_widget.py:1750",
+    "src/chat_widget.py:1788",
+    "src/chat_widget.py:1792",
+    "src/chat_widget.py:1944",
+    "src/chat_widget.py:2015",
+    "src/hud.py:726",
+    "src/hud.py:744",
+    "src/hud.py:1072",
+    "src/hud.py:1090",
+    "src/artifacts_widget.py:102",
+    "src/artifacts_widget.py:118",
+    "src/artifacts_widget.py:127",
+    "src/artifacts_widget.py:216",
+    "src/artifacts_widget.py:217",
+    "src/base_widget.py:183",
+    "src/base_widget.py:195",
+    "src/base_widget.py:455",
+    "src/base_widget.py:463",
+    "src/dashboard.py:176",
+    "src/dashboard.py:189",
+    "src/dashboard.py:281",
+    "src/dashboard.py:282",
+    "src/dashboard.py:283",
+    "src/dashboard.py:317",
+    "src/inspector_views.py:217",
+    "src/inspector_views.py:297",
+    "src/inspector_views.py:302",
+    "src/inspector_views.py:550",
+    "src/inspector_views.py:556",
+    "src/inspector_views.py:1065",
+    "src/settings_widget.py:142",
+    "src/settings_widget.py:206",
+    "src/settings_widget.py:238",
+    "src/settings_widget.py:247",
+    "src/settings_widget.py:281",
+    "src/settings_widget.py:399",
+    "src/settings_widget.py:568",
+    "src/settings_widget.py:580",
+    "src/settings_widget.py:589",
+    "src/settings_widget.py:600",
+    "src/settings_widget.py:793",
+    "src/settings_widget.py:1096",
+    "src/settings_widget.py:1313",
+    "src/task_widget.py:408",
+    "src/task_widget.py:414",
+    "src/task_widget.py:422",
+    "src/task_widget.py:515",
+    "src/task_widget.py:644"
+   ],
+   "uses": [],
+   "variants": [],
+   "states": [],
+   "props": [],
+   "raw-values": [],
+   "spec": "docs/design-system/components/qt-widgets-used-directly.md",
+   "status": "null (behind)",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C101",
+   "record-id": "C101",
+   "name": "QScrollArea (used directly)",
+   "kind": "primitive",
+   "outside": [
+    "X86",
+    "X94"
+   ],
+   "path": null,
+   "purpose": "Qt's QScrollArea, used without a project wrapper: ResponseCard scrollable body area; cards and events scroll containers; document scroll container; folder list and settings scroll areas; steps timeline scroll area",
+   "at": [
+    "src/prompt_bar.py:157",
+    "src/artifacts_widget.py:196",
+    "src/inspector_views.py:610",
+    "src/inspector_views.py:1086",
+    "src/settings_widget.py:186",
+    "src/settings_widget.py:929",
+    "src/task_widget.py:573"
+   ],
+   "uses": [],
+   "variants": [],
+   "states": [],
+   "props": [],
+   "raw-values": [],
+   "spec": "docs/design-system/components/qt-widgets-used-directly.md",
+   "status": "null (behind)",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C102",
+   "record-id": "C102",
+   "name": "QStackedWidget (used directly)",
+   "kind": "primitive",
+   "outside": [
+    "X86",
+    "X94"
+   ],
+   "path": null,
+   "purpose": "Qt's QStackedWidget, used without a project wrapper: Inspector tab view stack; active/empty stack and room feed stack; list/review stack and settings page stack; preview state stack",
+   "at": [
+    "src/chat_widget.py:1897",
+    "src/chat_widget.py:1920",
+    "src/artifacts_widget.py:174",
+    "src/settings_widget.py:113",
+    "src/settings_widget.py:1275",
+    "src/task_widget.py:565"
+   ],
+   "uses": [],
+   "variants": [],
+   "states": [],
+   "props": [],
+   "raw-values": [],
+   "spec": "docs/design-system/components/qt-widgets-used-directly.md",
+   "status": "null (behind)",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C103",
+   "record-id": "C103",
+   "name": "QSystemTrayIcon (used directly)",
+   "kind": "primitive",
+   "outside": [
+    "X93"
+   ],
+   "path": null,
+   "purpose": "Qt's QSystemTrayIcon, used without a project wrapper: system tray icon",
+   "at": [
+    "src/tray.py:228"
+   ],
+   "uses": [],
+   "variants": [],
+   "states": [],
+   "props": [],
+   "raw-values": [],
+   "spec": [
+    "docs/design-system/components/qt-widgets-used-directly.md",
+    "docs/design-system/components/tray-icon.md"
+   ],
+   "status": "null (behind)",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C104",
+   "record-id": "C104",
+   "name": "QWidget (used directly)",
+   "kind": "primitive",
+   "outside": [
+    "X86"
+   ],
+   "path": null,
+   "purpose": "Qt's QWidget, used without a project wrapper: ResponseCard inner container; layout containers and connectivity dot; notes, button, and parts containers",
+   "at": [
+    "src/chat_widget.py:1126",
+    "src/chat_widget.py:1297",
+    "src/chat_widget.py:1345",
+    "src/chat_widget.py:1445",
+    "src/chat_widget.py:1480",
+    "src/chat_widget.py:1676",
+    "src/chat_widget.py:1891",
+    "src/chat_widget.py:1900",
+    "src/chat_widget.py:1906",
+    "src/chat_widget.py:1940",
+    "src/hud.py:659",
+    "src/hud.py:721",
+    "src/hud.py:1067",
+    "src/hud.py:1348",
+    "src/prompt_bar.py:129"
+   ],
+   "uses": [],
+   "variants": [],
+   "states": [],
+   "props": [],
+   "raw-values": [],
+   "spec": "docs/design-system/components/qt-widgets-used-directly.md",
+   "status": "null (behind)",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C64",
+   "record-id": "C64",
+   "name": "Resize handle",
+   "kind": "primitive",
+   "unit": "src/base_widget.py:ResizeHandle",
+   "path": "src/base_widget.py",
+   "purpose": "8-direction edge/corner resize handle",
+   "also-called": [
+    "ResizeGrip"
+   ],
+   "uses": [
+    {
+     "id": "R972",
+     "evidence": "src/base_widget.py:278"
+    }
+   ],
+   "variants": [
+    {
+     "name": "bottom_right",
+     "evidence": "src/base_widget.py:75-82"
+    }
+   ],
+   "states": [],
+   "props": [
+    {
+     "name": "direction",
+     "note": "8 edge/corner directions"
+    }
+   ],
+   "raw-values": [
+    "V47",
+    "V249"
+   ],
+   "spec": "docs/design-system/components/card.md",
+   "status": "null (behind)",
+   "built-with": [
+    "paint"
+   ],
+   "card": "W7",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C58",
+   "record-id": "C58",
+   "name": "Send button",
+   "kind": "primitive",
+   "unit": "src/prompt_bar.py:SendButton",
+   "path": "src/prompt_bar.py",
+   "purpose": "Vector send arrow button",
+   "also-called": [
+    "SendPill"
+   ],
+   "uses": [
+    {
+     "id": "R1308",
+     "evidence": "src/prompt_bar.py:1340"
+    }
+   ],
+   "variants": [
+    {
+     "name": "has_content",
+     "evidence": "src/prompt_bar.py:1064-1067,1078"
+    }
+   ],
+   "states": [
+    {
+     "name": "default",
+     "evidence": "src/prompt_bar.py:1078,1372"
+    },
+    {
+     "name": "hover",
+     "evidence": "src/prompt_bar.py:1078,1380"
+    }
+   ],
+   "props": [],
+   "raw-values": [
+    "V59",
+    "V315"
+   ],
+   "spec": "docs/design-system/components/icon-button.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet",
+    "paint"
+   ],
+   "card": "W6",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C10",
+   "record-id": "C10",
+   "name": "SpotlightDim",
+   "kind": "primitive",
+   "unit": "src/overlay/drawing/qml/SpotlightDim.qml",
+   "path": "src/overlay/drawing/qml/SpotlightDim.qml",
+   "purpose": "QML odd-even Shape sheet dimming the screen outside spotlight openings",
+   "uses": [
+    {
+     "id": "R1233",
+     "evidence": "src/overlay/drawing/qml/DrawingLayer.qml:39"
+    }
+   ],
+   "variants": [],
+   "states": [],
+   "props": [
+    {
+     "name": "spotlightPath",
+     "note": "SVG path from DrawingListModel"
+    },
+    {
+     "name": "spotlightOpacity",
+     "note": "dim opacity"
+    }
+   ],
+   "raw-values": [],
+   "spec": "docs/design-system/components/drawings.md",
+   "status": "null (behind)",
+   "built-with": [
+    "qml"
+   ],
+   "card": "W4",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C83",
+   "record-id": "C83",
+   "name": "Step node",
+   "kind": "primitive",
+   "unit": "src/task_widget.py:StepNode",
+   "path": "src/task_widget.py",
+   "purpose": "22x22 QPainter circular step status indicator with 30fps spinner timer when ACTIVE",
+   "also-called": [
+    "StepNode"
+   ],
+   "note": "states NodeDone (green tick), NodeActive (lavender spinner arc), NodeQueued (dim ring), NodeApproval (coral badge), NodeSkipped (» in muted slate)",
+   "uses": [
+    {
+     "id": "R1325",
+     "evidence": "src/task_widget.py:206"
+    }
+   ],
+   "variants": [
+    {
+     "name": "state",
+     "evidence": "src/task_widget.py:105-171"
+    }
+   ],
+   "states": [],
+   "props": [
+    {
+     "name": "state",
+     "note": "DONE, ACTIVE, APPROVAL, SKIPPED, QUEUED"
+    }
+   ],
+   "raw-values": [
+    "V12",
+    "V13",
+    "V14",
+    "V29",
+    "V38",
+    "V45",
+    "V46",
+    "V137",
+    "V142",
+    "V144",
+    "V170",
+    "V171",
+    "V173",
+    "V224",
+    "V240",
+    "V248",
+    "V317"
+   ],
+   "spec": "docs/design-system/components/list-row.md",
+   "status": "null (behind)",
+   "built-with": [
+    "paint"
+   ],
+   "card": "W7",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C23",
+   "record-id": "C23",
+   "name": "Tool callout",
+   "kind": "primitive",
+   "unit": "src/chat_widget.py:ToolCallout",
+   "path": "src/chat_widget.py",
+   "purpose": "Compact terminal command & exit-status snippet box",
+   "also-called": [
+    "ToolCallout"
+   ],
+   "uses": [],
+   "variants": [
+    {
+     "name": "error",
+     "evidence": "src/chat_widget.py:1054-1055"
+    }
+   ],
+   "states": [],
+   "props": [
+    {
+     "name": "command",
+     "note": "Monospace command string"
+    },
+    {
+     "name": "status_text",
+     "note": "Exit status pill"
+    }
+   ],
+   "raw-values": [
+    "V23",
+    "V106",
+    "V107",
+    "V113",
+    "V124",
+    "V139",
+    "V257",
+    "V392",
+    "V432",
+    "V506",
+    "V528",
+    "V529",
+    "V530",
+    "V532",
+    "V536",
+    "V543"
+   ],
+   "spec": "docs/design-system/components/message-and-exchange.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W5",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C88",
+   "record-id": "C88",
+   "name": "Tray glyph",
+   "kind": "primitive",
+   "unit": "src/tray.py:draw_tray_pixmap",
+   "path": "src/tray.py",
+   "purpose": "Renders transparent square QPixmap of the shadow cursor chevron at a given pixel size",
+   "uses": [],
+   "variants": [],
+   "states": [],
+   "props": [
+    {
+     "name": "px",
+     "note": "target square size in pixels"
+    }
+   ],
+   "raw-values": [
+    "V56",
+    "V146"
+   ],
+   "spec": "docs/design-system/components/tray-icon.md",
+   "status": "null (behind)",
+   "built-with": [
+    "paint"
+   ],
+   "card": "W7",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C77",
+   "record-id": "C77",
+   "name": "Vision canvas",
+   "kind": "primitive",
+   "unit": "src/inspector_views.py:VisionCanvas",
+   "path": "src/inspector_views.py",
+   "purpose": "QPainter mock desktop viewport with highlights and crosshair",
+   "also-called": [
+    "VisionCanvas"
+   ],
+   "uses": [
+    {
+     "id": "R1091",
+     "evidence": "src/inspector_views.py:1482"
+    }
+   ],
+   "variants": [],
+   "states": [],
+   "props": [
+    {
+     "name": "highlights",
+     "note": "list of highlight rects"
+    }
+   ],
+   "raw-values": [
+    "V31",
+    "V40",
+    "V41",
+    "V42",
+    "V62",
+    "V63",
+    "V137",
+    "V142",
+    "V174",
+    "V222",
+    "V223",
+    "V226",
+    "V234",
+    "V244",
+    "V245",
+    "V246",
+    "V251",
+    "V372",
+    "V416",
+    "V423",
+    "V424",
+    "V425",
+    "V428",
+    "V557",
+    "V562"
+   ],
+   "spec": null,
+   "status": "null (behind)",
+   "built-with": [
+    "paint"
+   ],
+   "card": "W7",
+   "confidence": "CONFIRMED"
+  },
+  {
+   "id": "C68",
+   "record-id": "C68",
+   "name": "Widget pill button",
+   "kind": "primitive",
+   "unit": "src/dashboard.py:WidgetPillButton",
+   "path": "src/dashboard.py",
+   "purpose": "TopBar pill button showing open/hidden state of a dashboard widget",
+   "also-called": [
+    "WidgetPillButton"
+   ],
+   "uses": [],
+   "variants": [
+    {
+     "name": "open",
+     "evidence": "src/dashboard.py:119-127"
+    },
+    {
+     "name": "hidden",
+     "evidence": "src/dashboard.py:128-136"
+    }
+   ],
+   "states": [
+    {
+     "name": "hover",
+     "evidence": "src/dashboard.py:125,134"
+    }
+   ],
+   "props": [
+    {
+     "name": "target_widget",
+     "note": "BaseDashboardWidget controlled by this pill"
+    }
+   ],
+   "raw-values": [
+    "V3",
+    "V25",
+    "V99",
+    "V102",
+    "V108",
+    "V114",
+    "V115",
+    "V118",
+    "V125",
+    "V150",
+    "V156",
+    "V268",
+    "V308",
+    "V321",
+    "V404",
+    "V443",
+    "V528",
+    "V530",
+    "V531",
+    "V534"
+   ],
+   "spec": "docs/design-system/components/header-bar.md",
+   "status": "null (behind)",
+   "built-with": [
+    "stylesheet"
+   ],
+   "card": "W7",
+   "confidence": "CONFIRMED"
+  }
+ ],
+ "planned": [
+  {
+   "id": "C105",
+   "name": "Scroll bar",
+   "kind": "primitive",
+   "purpose": "the vertical scroll bar of every scrolling view.",
+   "spec": "docs/design-system/components/scroll-bar.md",
+   "status": "specified",
+   "note": "built today only as copies inside other components (the spec lists them); no component of its own yet"
+  }
+ ],
+ "removed": [],
+ "gaps": [
+  {
+   "id": "G1",
+   "area": "src/overlay/ambient_pill.py",
+   "reason": "M7 missed this UI file: its style values are bare numbers (PILL_HEIGHT and the like, lines 16-19) and palette or config reads, with no Qt import and no colour literal. W4 found it.",
+   "impact": "Its four layout constants are under runtime-values, not raw-values. A rerun of M7 should also flag files that import NOCTURNE_PALETTE or VISUAL_CONFIG."
+  },
+  {
+   "id": "G2",
+   "area": "src/capsule_physics.py, src/capsule_presence.py, src/hud_presence.py, src/repaint.py, src/pointing.py, src/command_limiter.py, src/middleman/turns.py, src/settings_editor.py",
+   "reason": "They read CAPSULE_CONFIG, HUD_CONFIG, VISUAL_CONFIG or ANIMATION_CONFIG for motion and timing (springs, fades, dwell, repaint thresholds), or edit those settings (settings_editor). They build no UI, so they aren't in the UI scope.",
+   "impact": "Their motion values come from the config dataclasses in src/config.py, which are in raw-values; uses inside these files aren't listed."
+  },
+  {
+   "id": "G3",
+   "area": "runtime-built styles (51 entries)",
+   "reason": "Values built at runtime (f-strings, arithmetic, config fields, painted alpha ramps) have no literal for M7 to find.",
+   "impact": "They're in runtime-values with one place each, not deduplicated and not matched to tokens."
+  },
+  {
+   "id": "G4",
+   "area": "agent-supplied colours: src/mcp_server.py:115,135,177,330 and the bridge commands",
+   "reason": "Agents may pass their own hex colours for pointers, bubbles and drawings at runtime. The hex values in mcp_server.py are schema examples (m7-not-style).",
+   "impact": "Colours shown on screen can come from outside the code; the design system has to say which tokens agent colours fall back to."
+  },
+  {
+   "id": "G5",
+   "area": "core renders relations",
+   "reason": "The core has no relation at all into 8 components: OverlayWindow, PromptBarWindow, HudWindow and DashboardCanvas (src/main.py:621, 650, 676, 709), Pointer and AmbientRunPill (src/overlay/window.py:388, 422), ToolCallout (src/chat_widget.py:2193, sample text only), and draw_tray_pixmap (src/tray.py:135, src/app_identity.py:114, src/launcher.py:252). R1034 (WidgetTray to WidgetPillButton) and R1035 (DashboardTopBar to WidgetTray) are creations noted 'registers widget pill' and 'hosts widget tray', not 'renders'. Sent to #089 to add to core.md.",
+   "impact": "Those components show uses: [] until the core is deepened; BaseDashboardWidget's empty uses is correct (it is only a base class)."
+  },
+  {
+   "id": "G6",
+   "area": "core outside things for Qt",
+   "reason": "PyQt6 is split across X86-X102 and QtQuick across X112-X115, one entry per reader's choice of import list.",
+   "impact": "Directly used Qt widgets point at the PyQt6 entry whose used-by names their file (X94 where none does)."
+  },
+  {
+   "id": "G7",
+   "area": "duplicates field",
+   "reason": "The duplication lens hadn't run when this file was written (lens step 9).",
+   "impact": "Components have no duplicates field; the readers' copies are in Results as copy-leads. Add the field when lens-duplication.md exists."
+  },
+  {
+   "id": "G8",
+   "area": "renders (internal notes/)",
+   "reason": "Rendered offscreen with the software backend: the 3 top-level Win32 windows (overlay, drawings, HUD) weren't shown; TextNote and Picture render empty without model data (W4: TextNote.qml:7-9,45-46, Picture.qml:21-24,67); Group.qml is invisible by design (Group.qml:6-9); the 5 effects don't show on their own; blur, per-pixel alpha against a real desktop and native shadows can't be shown. Inline math showed as raw $...$, probably because math renders asynchronously to math:<hash> images (src/chat_widget.py:84) and the grab came first. INFERRED, not a confirmed bug.",
+   "impact": "Those components' looks come from the code only; the user's live view settles any doubt."
+  },
+  {
+   "id": "G9",
+   "area": "src/middleman/figure_render.py, src/middleman/figures.py PALETTE",
+   "reason": "Figures are content, not UI (user, #134 Q2). figures.py:55-64 is a matplotlib series palette (W3).",
+   "impact": "Not in raw-values."
+  },
+  {
+   "id": "G10",
+   "area": "fonts",
+   "reason": "The code asks for 'Segoe UI'; Nocturne asks for Inter, which isn't installed on the audit machine. Qt substitutes fonts at runtime.",
+   "impact": "Typography values are what the code asks for; what draws depends on the machine."
+  },
+  {
+   "id": "G11",
+   "area": "src/mcp_server.py",
+   "reason": "reader's gap: {'kind': 'm7-false-positive', 'evidence': 'src/mcp_server.py:115,135,177,330', 'note': \"M7 flagged has-colour-literals (0 raw_values entries); '#10B981' and '#38BDF8' are example strings in TOOLS_LIST MCP schema descriptions, and no Qt UI is built here\"}",
+   "impact": "see G8 and G9"
+  },
+  {
+   "id": "G12",
+   "area": "src/middleman/figures.py",
+   "reason": "reader's gap: {'kind': 'm7-false-positive', 'evidence': 'src/middleman/figures.py:55-64', 'note': 'M7 flagged has-colour-literals (0 raw_values entries); PALETTE defines 8 matplotlib chart series hex colors rendered off-process, not Qt UI styling'}",
+   "impact": "see G8 and G9"
+  },
+  {
+   "id": "G13",
+   "area": "src/overlay/drawing/qml/Group.qml",
+   "reason": "reader's gap: Always renders empty (visible: false, width: 0, height: 0) by design; group children are emitted as separate rows",
+   "impact": "see G8 and G9"
+  },
+  {
+   "id": "G14",
+   "area": "src/overlay/drawing/qml/Picture.qml",
+   "reason": "reader's gap: Renders empty when instantiated without model.imageUrl and model.geometry (defaults to 0x0 and empty source)",
+   "impact": "see G8 and G9"
+  },
+  {
+   "id": "G15",
+   "area": "src/overlay/drawing/qml/TextNote.qml",
+   "reason": "reader's gap: Renders empty when instantiated without model.segments and model.props (width/height collapse to 0)",
+   "impact": "see G8 and G9"
+  },
+  {
+   "id": "G16",
+   "area": "docs/design-system/components/card.md (resolved)",
+   "reason": "No matching state in the 8 standard lens states",
+   "impact": "State presence cannot be checked automatically against component states"
+  },
+  {
+   "id": "G17",
+   "area": "docs/design-system/components/message-and-exchange.md (streaming)",
+   "reason": "No matching state in the 8 standard lens states",
+   "impact": "State presence cannot be checked automatically against component states"
+  },
+  {
+   "id": "G18",
+   "area": "docs/design-system/components/pointer-and-run-pill.md (idle / thinking / run active / approval waiting)",
+   "reason": "No matching state in the 8 standard lens states",
+   "impact": "State presence cannot be checked automatically against component states"
+  },
+  {
+   "id": "G19",
+   "area": "docs/design-system/components/settings-controls.md (locked)",
+   "reason": "No matching state in the 8 standard lens states",
+   "impact": "State presence cannot be checked automatically against component states"
+  },
+  {
+   "id": "G20",
+   "area": "C18 (src/overlay/pointer.py:Pointer) painted by src/overlay/window.py:855-990",
+   "reason": "No core renders/paints relation from OverlayWindow to Pointer",
+   "impact": "Raw values in OverlayWindow:855-990 are attributed to C18 via PAINTED_BY; replace with a core relation in a later audit"
+  }
+ ],
+ "not-in-code": [
+  {
+   "term": "TabStrip",
+   "note": "InspectorWidget's tab buttons with counters (Steps, Swarm, Work log, Vision); no TabStrip by name"
+  }
+ ]
+}

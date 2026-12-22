@@ -1,0 +1,145 @@
+# #134 Phase 5: the names from docs/UI_NOMENCLATURE.md (retired by this phase), mapped onto the component list.
+# `also-called`: the nomenclature's term for the whole component (and older names).
+# `parts`: named parts inside a component. `find` is a literal searched for in the component's file at the
+# audited commit; build_components.py writes the first matching line as the part's evidence, or `null` with
+# "not found by name" (the nomenclature described some parts from the Nocturne mockup, not the code).
+# `note` is the nomenclature's description, shortened. Terms that name no component (tiers, verbs,
+# presence states, conversation terms) went to docs/DESIGN_SYSTEM.md §8 "Shared words".
+components:
+  C1: { also-called: [AmbientRunPill, run pill] }
+  C18: { also-called: [ShadowPointer, pointer] }
+  C21:
+    also-called: [PartBody]
+    note: "the reply's text in the HUD and chat: Markdown and math, selectable, copies formulas as LaTeX"
+  C22: { also-called: [AgentAvatar] }
+  C23: { also-called: [ToolCallout] }
+  C24:
+    also-called: [MessageBubble]
+    parts:
+    - { name: MessageHeader, find: "header_row = QHBoxLayout()", note: "sender name, timestamp and permission badge" }
+  C25:
+    also-called: [ApprovalCard]
+    parts:
+    - { name: status banner, find: "status_banner", note: "the confirmed (✓) or rejected (×) banner the card turns into" }
+  C26: { also-called: [RosterShelf] }
+  C27: { also-called: [TranscriptFeed] }
+  C28: { also-called: [ChatTextEdit] }
+  C29: { also-called: [ChatComposer] }
+  C30: { also-called: [EmptyOrchestrationView] }
+  C31: { also-called: [ChatWidget, Agent Chat & Transcript] }
+  C32: { also-called: [ToolLine] }
+  C33: { also-called: [StreamingBody] }
+  C34: { also-called: [PartView] }
+  C35: { also-called: [ElevationCard] }
+  C36: { also-called: [ArtifactRow] }
+  C37:
+    also-called: [ExchangeCard]
+    parts:
+    - { name: StatusLine, find: "self.status_label = QLabel(self)", note: "the live line of a queued or running exchange: Queued, or status and elapsed seconds" }
+  C39: { also-called: [ReadingPanel] }
+  C40: { also-called: [TargetChip] }
+  C41: { also-called: [KeepShownButton] }
+  C42: { also-called: [PinButton] }
+  C43: { also-called: [MinimizeButton] }
+  C45: { also-called: [EngineLabel] }
+  C46: { also-called: [PromptBox] }
+  C47: { also-called: [HudPromptEdit] }
+  C48: { also-called: [CameraToggle] }
+  C49: { also-called: [SendPill] }
+  C50:
+    also-called: [HUD]
+    parts:
+    - { name: HudBar, find: "self.top_bar =", note: "the top strip (target chip, keep shown, pin, minimise, close; its empty area drags) over the prompt box" }
+    - { name: HudIcon, find: "self._is_minimized_view = True", note: "the 44px square the HUD shrinks to; a click restores it" }
+    - { name: UnreadDot, find: "def unread_dot_visible", note: "painted on the HudIcon when an answer arrived while minimised" }
+  C51: { also-called: [CameraMark] }
+  C52: { also-called: [PartLabel] }
+  C53:
+    also-called: [ExchangeHeader]
+    parts:
+    - { name: SurfaceChip, find: "self.surface_chip =", note: "where the prompt was sent from and to which engine, e.g. Capsule · claude" }
+  C54: { also-called: [ResponseBubble, response card] }
+  C57: { also-called: [ModelBadge] }
+  C58: { also-called: [SendPill] }
+  C59: { also-called: [CameraToggle] }
+  C60: { also-called: [PromptCapsule, capsule] }
+  C62:
+    also-called: [ArtifactsWidget]
+    parts:
+    - { name: ArtifactsHeader, find: "refresh_btn", note: "the Refresh button and the version stepper" }
+    - { name: ArtifactStepper, find: "version_lbl", note: "‹ v2 of 3 ›; hidden for one version, arrows disabled at the ends" }
+    - { name: ArtifactList, find: "list_widget", note: "every artifact, newest first, under day headers; capped at 500" }
+    - { name: ArtifactPreview, find: "preview_stack", note: "a figure's picture or the document in a MathTextView; Loading… and File missing states" }
+    - { name: ArtifactActions, find: "open_btn", note: "Open (Full Shadow steps back, then QuickLook) and Save as" }
+    - { name: ArtifactStatusLine, find: "status_line", note: "plain-text outcomes: saved, couldn't open, a load error" }
+  C63: { also-called: [GripHandle] }
+  C64: { also-called: [ResizeGrip] }
+  C65:
+    also-called: [WidgetHeader]
+    parts:
+    - { name: WidgetIcon, find: "self.icon_label =", note: "LeadingSlot: the widget's icon" }
+    - { name: WidgetTitle, find: "self.title_label =", note: "LeadingSlot: the widget's title" }
+    - { name: WidgetBadge, find: "self.badge_label =", note: "LeadingSlot: a count or status pill, e.g. 3/5, LIVE" }
+    - { name: HeaderActionGroup, find: "self.action_group =", note: "TrailingSlot: widget-specific header buttons (+ Add Step, Pause, model switch)" }
+    - { name: CollapseToggle, find: "self.collapse_btn =", note: "TrailingSlot: folds the body into an anchored pill header" }
+    - { name: close button, find: "self.close_btn =", note: "TrailingSlot: closes the widget" }
+  C66:
+    also-called: [BaseDashboardWidget, WidgetCard]
+    parts:
+    - { name: ContentSlot, find: "self.content_slot =", note: "the body where a child widget puts its layout (WidgetBody)" }
+    - { name: ActionShelf, find: "ActionShelf", note: "optional bottom bar: a composer or a button bar (WidgetFooter)" }
+  C68: { also-called: [WidgetPillButton] }
+  C69: { also-called: [WidgetTray] }
+  C70:
+    also-called: [DashboardTopBar]
+    parts:
+    - { name: BrandCluster, find: "self.brand_cluster =", note: "sparkle icon, Full Shadow title and a divider" }
+    - { name: TaskLabel, find: "self.task_label =", note: "the active goal" }
+    - { name: StepBadge, find: "self.step_badge =", note: "progress pill, e.g. step 3 of 5" }
+    - { name: SessionStats, find: "self.stats_label =", note: "live counters: engine, elapsed time, tokens" }
+    - { name: DismissTrigger, find: "self.dismiss_btn =", note: "the Esc close button" }
+  C71: { also-called: [Dashboard Canvas, Full Shadow] }
+  C72: { also-called: [SwarmCard] }
+  C74: { also-called: [SwarmView] }
+  C75: { also-called: [WorkLogEntry] }
+  C76:
+    also-called: [WorkLogView]
+    parts:
+    - { name: FilterBar, find: "filter_bar = ", note: "pill toggles All, Thinking, Plan, Tools, with a count" }
+  C77: { also-called: [VisionCanvas] }
+  C78: { also-called: [VisionView] }
+  C80:
+    also-called: [TargetTrustPage, Target & trust]
+    parts:
+    - { name: TargetCard, find: "target_card", note: "the current target: path, Trusted or Read-only, where it came from, Trust this folder…" }
+    - { name: LockedNote, find: "locked_lbl", note: "the target was set at launch, so every Switch is disabled" }
+    - { name: FolderList, find: "folder_rows_container", note: "one row per folder (FolderRow): path, state, Switch / Trust… / Review…, Revoke; Browse… under it" }
+    - { name: ConfirmBar, find: "confirm_bar", note: "inline Stop and switch / Stop and revoke, and Cancel, when runs would stop" }
+    - { name: SettingsStatusLine, find: "status_lbl", note: "plain-text outcomes of a switch, trust or revoke" }
+    - { name: ReviewView, find: "review_path_lbl", note: "what a folder needs before it's trusted; ‹ Back changes nothing" }
+    - { name: ReviewRefusal, find: "refusal_lbl", note: "why a folder can't be trusted; confirm stays disabled" }
+    - { name: IgnoreLines, find: "ignore_container", note: "offers to add __pycache__/ and .pytest_cache/ to .git/info/exclude" }
+    - { name: InstructionsList, find: "instructions_container", note: "the repository's AGENTS.md and CLAUDE.md, with Open" }
+    - { name: VerifyField, find: "verify_edit", note: "the command a close runs; blank means no tests" }
+    - { name: ReviewConfirm, find: "review_confirm_btn", note: "Trust this folder, or Save when already trusted" }
+  C82:
+    also-called: [SettingsWidget]
+    parts:
+    - { name: SettingsPageBar, find: "self.page_bar =", note: "the row of page buttons over the page stack" }
+  C83:
+    also-called: [StepNode]
+    note: "states NodeDone (green tick), NodeActive (lavender spinner arc), NodeQueued (dim ring), NodeApproval (coral badge), NodeSkipped (» in muted slate)"
+  C84:
+    also-called: [StepRow]
+    parts:
+    - { name: StepRail, find: "rail_pen =", note: "the 1px timeline line between nodes" }
+    - { name: StepTitle, find: "self.title_label = QLabel(title", note: "the step's text; struck through when done or skipped" }
+    - { name: StepMeta, find: "self.meta_label =", note: "metadata chip, e.g. worker-891 · TS2305 in frame.ts · 38s" }
+  C85: { also-called: [StepActionBar] }
+  C86: { also-called: [EmptyStepView] }
+  C87: { also-called: [InspectorWidget, TaskWorkflowWidget, Task Workflow] }
+  C89: { also-called: [StepTree] }
+  C90: { also-called: [StatusTicker] }
+# Nomenclature terms with no code to point at, at the audited commit (reported under "Not shown").
+not-in-code:
+- { term: TabStrip, note: "InspectorWidget's tab buttons with counters (Steps, Swarm, Work log, Vision); no TabStrip by name" }

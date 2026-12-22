@@ -1,0 +1,1 @@
+The caption QML as #081 A4b merged it (commit 2c0e4b2, the caption live gate 3 approved), kept as the size baseline for `test_caption_qml_matches_the_a4b_baseline_for_short_and_long_text` so it no longer needs `git show main`.
