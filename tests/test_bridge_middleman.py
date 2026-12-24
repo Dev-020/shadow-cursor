@@ -45,17 +45,8 @@ MONITORS = []
 
 @pytest.fixture
 def repo(tmp_path, monkeypatch):
-    user = tmp_path / "users" / "dev"
-    local = user / "AppData" / "Local"
-    (local / "ShadowCursor").mkdir(parents=True)
-    monkeypatch.setenv("USERPROFILE", str(user))
-    monkeypatch.setenv("HOME", str(user))
-    monkeypatch.setenv("LOCALAPPDATA", str(local))
-    root = Path(os.path.realpath(tmp_path)) / "work" / "repo"
-    (root / "src").mkdir(parents=True)
-    (root / "src" / "app.py").write_text("print('hi')\n# TODO: fix\n", encoding="utf-8")
-    (root / ".env").write_text("SECRET_VALUE=1\n", encoding="utf-8")
-    return root
+    from middleman_test_helpers import make_service_repo
+    return make_service_repo(tmp_path, monkeypatch)
 
 
 @pytest.fixture

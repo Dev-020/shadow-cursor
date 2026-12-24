@@ -51,6 +51,19 @@ def of(store, owner, kind=None):
     return [d for d in store.drawings() if d.owner == owner and (kind is None or d.kind == kind)]
 
 
+def assert_only_the_frontline_one_expires(store, clock):
+    """For a 5 s frontline drawing and a default outside one, just applied in that order."""
+    frontline, outside = store.drawings()
+    assert frontline.expires_at == clock.now + 5.0
+    assert outside.expires_at == clock.now + store.limits.outside_default_lifetime_sec
+    clock.now += 5.1
+    store.tick()
+    assert [d.state for d in of(store, Owner.FRONTLINE)] == ["leaving"]
+    clock.now += 1.0
+    store.tick()
+    assert [d.owner for d in store.drawings()] == [Owner.OUTSIDE]
+
+
 def texts(store):
     return [d.props["text"] for d in store.captions()]
 
@@ -579,6 +592,16 @@ def test_limits_default_to_the_documented_numbers():
 
 def test_limits_from_the_visual_config_match_the_defaults():
     assert DrawingLimits.from_visual_config(VisualConfig()) == DrawingLimits()
+
+
+def test_limits_shared_defaults_agree_with_visual_config_types_and_values():
+    from dataclasses import fields
+    vc = {f.name: f.default for f in fields(VisualConfig)}
+    dl = {f.name: f.default for f in fields(DrawingLimits)}
+    shared = [name for name in dl if name in vc]
+    assert len(shared) == 27
+    for name in shared:
+        assert dl[name] == vc[name] and type(dl[name]) is type(vc[name]), name
 
 
 def test_limits_read_each_name_off_the_config_object():
@@ -1671,15 +1694,7 @@ def test_strokes_expire_with_the_lifetime_and_fade_out():
     store, clock = make_store()
     store.apply(PutStrokes(Owner.FRONTLINE, (line_item(),), duration=5.0))
     store.apply(PutStrokes(Owner.OUTSIDE, (line_item(),)))
-    frontline, outside = store.drawings()
-    assert frontline.expires_at == clock.now + 5.0
-    assert outside.expires_at == clock.now + store.limits.outside_default_lifetime_sec
-    clock.now += 5.1
-    store.tick()
-    assert [d.state for d in store.drawings() if d.owner == Owner.FRONTLINE] == ["leaving"]
-    clock.now += 1.0
-    store.tick()
-    assert [d.owner for d in store.drawings()] == [Owner.OUTSIDE]
+    assert_only_the_frontline_one_expires(store, clock)
 
 
 def test_clearing_an_owner_leaves_only_that_owners_strokes_and_replace_works():
@@ -1835,15 +1850,7 @@ def test_spotlights_expire_replace_and_clear_per_owner():
     store, clock = make_store()
     store.apply(spots(Owner.FRONTLINE, (10, 10, 50), duration=5.0))
     store.apply(spots(Owner.OUTSIDE, (20, 20, 50)))
-    frontline, outside = store.drawings()
-    assert frontline.expires_at == clock.now + 5.0
-    assert outside.expires_at == clock.now + store.limits.outside_default_lifetime_sec
-    clock.now += 5.1
-    store.tick()
-    assert [d.state for d in of(store, Owner.FRONTLINE)] == ["leaving"]
-    clock.now += 1.0
-    store.tick()
-    assert [d.owner for d in store.drawings()] == [Owner.OUTSIDE]
+    assert_only_the_frontline_one_expires(store, clock)
     store.apply(spots(Owner.OUTSIDE, (30, 30, 50), replace=True))
     assert [d.state for d in of(store, Owner.OUTSIDE)].count("leaving") == 1
     store.apply(ClearOwner(Owner.OUTSIDE))
@@ -2019,3 +2026,148 @@ def test_put_items_replace_skips_drawings_with_parent():
 
     live_labels = {d.props["label"] for d in store.drawings() if d.state != "leaving" and d.kind in (KIND_MARKER, KIND_HIGHLIGHT)}
     assert live_labels == {"G1", "H1", "M2", "H2"}
+
+
+# -- #143 P4b pin tests for _put_group --------------------------------------------------------
+
+def test_pin_put_group_rejects_non_transform_and_leaves_existing_untouched():
+    clock = FakeClock(1000.0)
+    store, _ = make_store(clock=clock)
+    store.apply(PutItems(Owner.OUTSIDE, KIND_MARKER, (({"x": 1.0, "y": 2.0}, {}),)))
+    rev = store.revision
+    store.apply(PutGroup(Owner.OUTSIDE, "not-a-transform", ({"kind": "marker", "x": 5, "y": 5},), replace=True))
+    assert store.revision == rev
+    assert len(store.drawings()) == 1
+
+
+def test_pin_put_group_skips_bad_children_and_keeps_valid_ones():
+    store, _ = make_store(rect=(10, 20, 200, 100))
+    trans = Transform.affine(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+    fig = "fig-0123456789abcdef"
+    children = (
+        None,
+        "bad",
+        {"kind": "unknown", "x": 1, "y": 1},
+        {"kind": "group", "children": []},
+        {"kind": "marker", "x": "bad", "y": 1},
+        {"kind": "text", "x": 1, "y": None, "text": "x"},
+        {"kind": "highlight", "x": 1, "y": 1, "w": "bad", "h": 10},
+        {"kind": "image", "x": 1, "y": 1, "w": 0.9, "h": 10, "image_id": fig},
+        {"kind": "image", "x": 1, "y": 1, "w": 10, "h": 0.9, "image_id": fig},
+        {"kind": "image", "x": 1, "y": 1, "w": 10, "h": 10, "image_id": "bad"},
+        # Image outside [-vw, 2*vw] x [-vh, 2*vh] in unclamped local coords (vx=10, vw=200 -> max 410).
+        {"kind": "image", "x": 411, "y": 20, "w": 10, "h": 10, "image_id": fig},
+        # Valid children of every kind.
+        {"kind": "marker", "x": 15, "y": 25, "label": 123, "color": 456},
+        {"kind": "highlight", "x": -50, "y": -50, "w": 40, "h": 30, "label": 999, "color": None},
+        {"kind": "text", "x": 20, "y": 30, "text": "l1\nl2", "style": "bogus", "color": ""},
+        # Image at left boundary: global x=-190 -> local x=-200 == -vw (kept, unclamped!).
+        {"kind": "image", "x": -190, "y": 20, "w": 1, "h": 1, "image_id": fig, "fit": "bogus"},
+        {"kind": "image", "x": 30, "y": 40, "w": 10, "h": 10, "image_id": fig, "fit": "stretch"},
+    )
+    store.apply(PutGroup(Owner.OUTSIDE, trans, children, effects=[{"type": "pulse"}, {"type": "fade", "in_ms": 111}]))
+
+    drawings = store.drawings()
+    group = next(d for d in drawings if d.kind == KIND_GROUP)
+    assert [e.kind for e in group.effects] == [EFFECT_FADE]
+    assert group.effects[0].params["in_ms"] == 111
+
+    marker = next(d for d in drawings if d.kind == KIND_MARKER)
+    assert marker.props == {"label": "", "color": ""}
+
+    hl = next(d for d in drawings if d.kind == KIND_HIGHLIGHT)
+    # Highlight corners are clamped via local_point to (0, 0).
+    assert hl.geometry["quad"] == [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]]
+    assert hl.props == {"label": "", "color": ""}
+
+    text = next(d for d in drawings if d.kind == KIND_TEXT)
+    assert text.props == {"text": "l1\nl2", "color": store.limits.text_note_color, "style": "auto"}
+
+    imgs = sorted((d for d in drawings if d.kind == KIND_IMAGE), key=lambda d: d.geometry["x"])
+    assert len(imgs) == 2
+    assert imgs[0].geometry["x"] == -190.0 and imgs[0].geometry["w"] == 1.0 and imgs[0].props["fit"] == "contain"
+    # Unclamped mapping shifts global (-190, 20) by -vx = -10.0 -> local (-200, 0).
+    assert imgs[0].geometry["matrix"][6] == -10.0
+    assert imgs[1].props["fit"] == "stretch"
+
+
+def test_pin_put_group_caps_and_cap_names(caplog):
+    trans = Transform.affine(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+
+    # max_items_per_command strictly smaller than max_drawings_per_owner - 1 -> logs max_items_per_command.
+    store_items, _ = make_store(max_drawings_per_owner=10, max_items_per_command=2)
+    with caplog.at_level(logging.WARNING, logger="src.overlay.drawing.model"):
+        store_items.apply(PutGroup(Owner.OUTSIDE, trans, tuple({"kind": "marker", "x": i, "y": i} for i in range(4))))
+    assert len([d for d in store_items.drawings() if d.kind == KIND_MARKER]) == 2
+    assert any("max_items_per_command" in r.getMessage() for r in caplog.records)
+
+    # Tie: (max_drawings_per_owner - 1) == max_items_per_command -> logs max_drawings_per_owner.
+    caplog.clear()
+    store_tie, _ = make_store(max_drawings_per_owner=3, max_items_per_command=2)
+    with caplog.at_level(logging.WARNING, logger="src.overlay.drawing.model"):
+        store_tie.apply(PutGroup(Owner.OUTSIDE, trans, tuple({"kind": "marker", "x": i, "y": i} for i in range(4))))
+    assert len([d for d in store_tie.drawings() if d.kind == KIND_MARKER]) == 2
+    assert any("max_drawings_per_owner" in r.getMessage() for r in caplog.records)
+
+    # Zero cap -> returns False and logs max_drawings_per_owner.
+    caplog.clear()
+    store_zero, _ = make_store(max_drawings_per_owner=0, max_items_per_command=0)
+    with caplog.at_level(logging.WARNING, logger="src.overlay.drawing.model"):
+        store_zero.apply(PutGroup(Owner.OUTSIDE, trans, ({"kind": "marker", "x": 1, "y": 1},)))
+    assert store_zero.drawings() == ()
+    assert any("max_drawings_per_owner" in r.getMessage() for r in caplog.records)
+
+    # Invalid children before truncation consume cap slots.
+    store_trunc, _ = make_store(max_drawings_per_owner=10, max_items_per_command=2)
+    store_trunc.apply(PutGroup(Owner.OUTSIDE, trans, (
+        {"kind": "marker"},
+        {"kind": "marker"},
+        {"kind": "marker", "x": 1, "y": 1},
+    )))
+    assert store_trunc.drawings() == ()
+
+
+def test_pin_put_group_replace_scopes_to_owner_groups_only():
+    store, _ = make_store()
+    trans = Transform.affine(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+    store.apply(PutItems(Owner.FRONTLINE, KIND_MARKER, (({"x": 1, "y": 1}, {"label": "solo"}),)))
+    store.apply(PutGroup(Owner.OUTSIDE, trans, ({"kind": "marker", "x": 2, "y": 2, "label": "other"},)))
+    store.apply(PutGroup(Owner.FRONTLINE, trans, ({"kind": "marker", "x": 3, "y": 3, "label": "old"},)))
+    store.apply(PutGroup(Owner.FRONTLINE, trans, ({"kind": "marker", "x": 4, "y": 4, "label": "new"},), replace=True))
+
+    live = [d for d in store.drawings() if d.state != "leaving" and d.kind == KIND_MARKER]
+    assert sorted(d.props["label"] for d in live) == ["new", "other", "solo"]
+    leaving = [d for d in store.drawings() if d.state == "leaving" and d.kind == KIND_MARKER]
+    assert [d.props["label"] for d in leaving] == ["old"]
+
+
+def test_pin_put_group_invalid_children_with_replace_does_not_call_clock_or_replace():
+    calls = []
+
+    def counting_clock():
+        calls.append(1)
+        return 100.0
+
+    store = DrawingStore(clock=counting_clock, geometry=RECT)
+    trans = Transform.affine(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+    store.apply(PutGroup(Owner.FRONTLINE, trans, ({"kind": "marker", "x": 1, "y": 1},)))
+    calls_before = len(calls)
+    rev_before = store.revision
+    store.apply(PutGroup(Owner.FRONTLINE, trans, ({"kind": "marker"},), replace=True))
+    assert store.revision == rev_before
+    # Only the outer apply() called clock(), not _put_group().
+    assert len(calls) == calls_before + 1
+    assert all(d.state != "leaving" for d in store.drawings())
+
+
+def test_pin_put_group_degenerate_image_quad_is_dropped():
+    store, _ = make_store(rect=(0, 0, 1000, 1000))
+    # Vanishing line cuts right across the image's mapped corners so quad_to_quad rejects it or w<=0.
+    trans = Transform(1, 0, -0.01, 0, 1, 0, 0, 0, 1.0)
+    fig = "fig-0123456789abcdef"
+    store.apply(PutGroup(Owner.OUTSIDE, trans, (
+        {"kind": "image", "x": 50, "y": 10, "w": 100, "h": 100, "image_id": fig},
+        {"kind": "marker", "x": 10, "y": 10, "label": "ok"},
+    )))
+    assert not [d for d in store.drawings() if d.kind == KIND_IMAGE]
+    assert [d.props["label"] for d in store.drawings() if d.kind == KIND_MARKER] == ["ok"]

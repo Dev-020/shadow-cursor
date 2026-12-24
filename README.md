@@ -166,7 +166,7 @@ See [`API.md`](API.md) for every endpoint (`/cursor`, `/cursors`, `/highlight`, 
 
 ### 4. Use the Prompt Capsule
 Press **`Ctrl + Alt + Space`** to open the prompt capsule next to your cursor, type a question, and submit with **`Ctrl + Space`**.
-* **`↑` / `↓` / `Tab`** switches engine: **Claude** (default, `claude-sonnet-5-5`, medium effort) or **AGY** (`gemini-3.8-flash-medium`). The `claude` and `agy.exe` CLIs must be installed and signed in; Claude needs a one-time `python -m src.engine_profiles login claude`. A local **Hermes** engine is optional.
+* **`Tab`** switches engine (`↑` / `↓` move the caret): **Claude** (default, `claude-sonnet-5-5`, medium effort) or **AGY** (`gemini-3.8-flash-medium`). The `claude` and `agy.exe` CLIs must be installed and signed in; Claude needs a one-time `python -m src.engine_profiles login claude`. A local **Hermes** engine is optional.
 * Shadow Cursor screenshots the monitor under your mouse, the model answers with a short sentence plus reply tags (`[POINT]`, `[MARKER]`, `[HIGHLIGHT]`, `[NOTE]`, `[ARROW]`, `[PATH]`, `[CAPTION]`, `[CLEAR]`), and the tags are drawn on screen. The answer shows on a response card by the cursor, with Markdown and math.
 * **`Ctrl + Shift + S`**, or the camera button, sends the next prompt without a screenshot. It turns back on after each send.
 * **`Alt + F1`** hands the prompt to the Orchestrator Agent instead (see step 7).

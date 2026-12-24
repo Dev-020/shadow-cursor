@@ -5,39 +5,16 @@ Run: python -m pytest tests/test_overlay_commands.py
 """
 
 import os
-import queue
 import sys
-import time
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 import pytest
 from PyQt6.QtGui import QImage, QPainter
-from PyQt6.QtWidgets import QApplication
 
-from src.overlay.drawing.model import DrawingStore
-from src.overlay.window import OverlayWindow
+from overlay_test_helpers import app, overlay, send, use_fake_clock  # noqa: F401
 
 pytestmark = pytest.mark.medium
-
-
-@pytest.fixture(scope="module")
-def app():
-    return QApplication.instance() or QApplication(sys.argv)
-
-
-@pytest.fixture
-def overlay(app):
-    window = OverlayWindow(queue.Queue())
-    window.timer.stop()  # drive ticks by hand
-    yield window
-    window.close()
-
-
-def send(overlay, *commands):
-    for command in commands:
-        overlay.command_queue.put(command)
-    overlay._process_commands()
 
 
 def test_highlight_regions_are_placed_in_overlay_coordinates(overlay):
@@ -50,11 +27,7 @@ def test_highlight_regions_are_placed_in_overlay_coordinates(overlay):
 
 
 def test_new_highlights_replace_old_ones(overlay):
-    clock = [1000.0]
-    overlay.store = DrawingStore(
-        clock=lambda: clock[0],
-        geometry=(overlay.vx, overlay.vy, overlay.vw, overlay.vh),
-    )
+    clock = use_fake_clock(overlay)
     region = {"x": 0, "y": 0, "w": 10, "h": 10, "label": "a"}
     send(overlay, {"action": "highlight", "regions": [region, region]})
     send(overlay, {"action": "highlight", "regions": [region], "clear_existing": True})
@@ -65,11 +38,7 @@ def test_new_highlights_replace_old_ones(overlay):
 
 
 def test_markers_and_highlights_expire_but_persistent_markers_stay(overlay):
-    clock = [1000.0]
-    overlay.store = DrawingStore(
-        clock=lambda: clock[0],
-        geometry=(overlay.vx, overlay.vy, overlay.vw, overlay.vh),
-    )
+    clock = use_fake_clock(overlay)
     send(overlay,
          {"action": "cursors", "markers": [{"x": 5, "y": 5, "label": "1. Step"}], "clear_existing": True, "duration": 0.2},
          {"action": "highlight", "regions": [{"x": 0, "y": 0, "w": 10, "h": 10, "label": ""}], "duration": 0.2})
@@ -223,11 +192,7 @@ def test_fallback_painter_parses_css_rgba_consistently(overlay):
 
 
 def test_the_drawings_layer_reads_the_overlay_state_it_paints(overlay):
-    clock = [1000.0]
-    overlay.store = DrawingStore(
-        clock=lambda: clock[0],
-        geometry=(overlay.vx, overlay.vy, overlay.vw, overlay.vh),
-    )
+    clock = use_fake_clock(overlay)
     """
     The drawings window holds no state of its own (#029): expiry, clearing and coordinate
     mapping stay in OverlayWindow, and this layer paints whatever is there at the time.

@@ -2,26 +2,27 @@
 Unit tests for the Qt Quick drawings layer, engine selection, and listmodel (#081 A2a S1).
 """
 
-import gc
 import os
 import queue
-import sys
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
-from PyQt6 import sip
-from PyQt6.QtCore import QCoreApplication, QEvent, QObject, QUrl, pyqtSignal
-from PyQt6.QtGui import QCloseEvent, QGuiApplication, QImage, QShowEvent, QWindow
+from PyQt6.QtCore import QObject, QUrl, pyqtSignal
+from PyQt6.QtGui import QCloseEvent, QShowEvent, QWindow
 from PyQt6.QtQml import QQmlComponent, QQmlEngine
 from PyQt6.QtQuick import QQuickView, QQuickWindow, QSGRendererInterface
 from PyQt6.QtWidgets import QApplication
 
 from quick_layer_test_helpers import (  # noqa: F401
     DRAWING_LAYER_QML,
-    HERE,
     OPAQUE_SQUARE_QML,
+    QML_DIR,
     _cleanup_qt_quick_objects,
     app,
+    drawing_qml_files,
+    layer_items,
+    load_qml,
     scan_qml_for_render_guards,
     scan_qml_for_security,
 )
@@ -29,7 +30,6 @@ from src.overlay.window import OverlayWindow, DrawingsWindow
 from src.zorder import WindowStack
 from src.overlay.drawing.engine import (
     D3D11_MAX_TEXTURE,
-    ENGINES,
     choose_drawing_engine,
 )
 from src.overlay.drawing.layer import (
@@ -110,11 +110,24 @@ def test_choose_drawing_engine_swallows_raising_log():
 
 # -- QML load tests (without window) -----------------------------------------------------------
 
+def _drawing_scene(app, store, *, engine=None, **props):
+    """`store` shown in a windowless DrawingLayer. Keep the scene while using its items: it owns the engine."""
+    from src.overlay.drawing.listmodel import DrawingListModel
+    model = DrawingListModel()
+    model.sync(store)
+    engine = engine or QQmlEngine()
+    component = load_qml(engine, DRAWING_LAYER_QML)
+    root = component.createWithInitialProperties({"drawingModel": model, **props})
+    assert root is not None
+    app.processEvents()
+    return SimpleNamespace(model=model, engine=engine, component=component, root=root, items=layer_items(root))
+
+
+
 def test_drawing_layer_qml_loads_ready_without_a_window(app):
     from src.overlay.drawing.listmodel import DrawingListModel
     engine = QQmlEngine()
-    component = QQmlComponent(engine, QUrl.fromLocalFile(os.path.abspath(DRAWING_LAYER_QML)))
-    assert component.status() == QQmlComponent.Status.Ready, [e.toString() for e in component.errors()]
+    component = load_qml(engine, DRAWING_LAYER_QML)
     model = DrawingListModel()
     root = component.createWithInitialProperties({
         "drawingModel": model,
@@ -127,15 +140,12 @@ def test_drawing_layer_qml_loads_ready_without_a_window(app):
 @pytest.mark.parametrize("kind_qml", ["Marker.qml", "Highlight.qml", "Caption.qml", "TextNote.qml", "NoteText.qml", "SpotlightDim.qml"])
 def test_each_drawing_kind_qml_loads_ready_without_a_window(app, kind_qml):
     engine = QQmlEngine()
-    path = os.path.join(HERE, "..", "src", "overlay", "drawing", "qml", kind_qml)
-    component = QQmlComponent(engine, QUrl.fromLocalFile(os.path.abspath(path)))
-    assert component.status() == QQmlComponent.Status.Ready, [e.toString() for e in component.errors()]
+    component = load_qml(engine, kind_qml)
     root = component.create()
     assert root is not None
 
 
 def test_drawing_layer_repeater_renders_all_kinds(app):
-    from src.overlay.drawing.listmodel import DrawingListModel
     from src.overlay.drawing.model import DrawingStore, PutItems, AddCaption, Owner
 
     store = DrawingStore(clock=lambda: 100.0, geometry=(0, 0, 1920, 1080))
@@ -143,21 +153,8 @@ def test_drawing_layer_repeater_renders_all_kinds(app):
     store.apply(PutItems(Owner.FRONTLINE, "highlight", (({"x": 50, "y": 60, "w": 200, "h": 100}, {"label": "hl1", "color": "#38BDF8"}),)))
     store.apply(AddCaption(Owner.ORCHESTRATOR, "caption text", 5.0))
 
-    model = DrawingListModel()
-    model.sync(store)
-
-    engine = QQmlEngine()
-    component = QQmlComponent(engine, QUrl.fromLocalFile(os.path.abspath(DRAWING_LAYER_QML)))
-    assert component.status() == QQmlComponent.Status.Ready, [e.toString() for e in component.errors()]
-    root = component.createWithInitialProperties({
-        "drawingModel": model,
-        "fontFamily": "Segoe UI",
-        "viewWidth": 1920.0,
-    })
-    assert root is not None
-    app.processEvents()
-
-    items = [c.property("item") for c in root.childItems() if c.property("item") is not None]
+    scene = _drawing_scene(app, store, fontFamily="Segoe UI", viewWidth=1920.0)
+    items = scene.items
     assert len(items) == 3, f"expected 3 loaded items, got {len(items)}"
 
     marker = [item for item in items if item.property("markerX") is not None][0]
@@ -183,28 +180,15 @@ def test_caption_qml_border_color_matches_primary_color(app):
     from PyQt6.QtGui import QColor
     from PyQt6.QtQml import QQmlProperty
     from src.config import VISUAL_CONFIG
-    from src.overlay.drawing.listmodel import DrawingListModel
     from src.overlay.drawing.model import DrawingStore, AddCaption, Owner
 
     store = DrawingStore(clock=lambda: 100.0, geometry=(0, 0, 1920, 1080))
     store.apply(AddCaption(Owner.ORCHESTRATOR, "caption border test", 5.0))
 
-    model = DrawingListModel()
-    model.sync(store)
+    scene = _drawing_scene(app, store, fontFamily="Segoe UI", viewWidth=1920.0,
+                           primaryColor=VISUAL_CONFIG.primary_color)
 
-    engine = QQmlEngine()
-    component = QQmlComponent(engine, QUrl.fromLocalFile(os.path.abspath(DRAWING_LAYER_QML)))
-    assert component.status() == QQmlComponent.Status.Ready, [e.toString() for e in component.errors()]
-    root = component.createWithInitialProperties({
-        "drawingModel": model,
-        "fontFamily": "Segoe UI",
-        "viewWidth": 1920.0,
-        "primaryColor": VISUAL_CONFIG.primary_color,
-    })
-    assert root is not None
-    app.processEvents()
-
-    loaders = [c for c in root.childItems() if c.property("item") is not None]  # the dim is a child too
+    loaders = [c for c in scene.root.childItems() if c.property("item") is not None]  # the dim is a child too
     caption_item = loaders[0].property("item")
     plate = max(caption_item.childItems(), key=lambda r: QQmlProperty(r, "border.width").read())
     border_color = QColor(QQmlProperty(plate, "border.color").read()).name().lower()
@@ -216,19 +200,13 @@ def test_caption_qml_border_color_matches_primary_color(app):
 
 
 def test_qml_plain_text_guard_and_negative_controls():
-    qml_dir = os.path.join(HERE, "..", "src", "overlay", "drawing", "qml")
-    all_qml = []
-    for root, _, files in os.walk(qml_dir):
-        for f in files:
-            if f.endswith(".qml"):
-                all_qml.append(os.path.join(root, f))
-    assert len(all_qml) >= 11, f"expected at least 11 QML files, found {all_qml}"
+    all_qml = drawing_qml_files()
 
     for path in all_qml:
         with open(path, "r", encoding="utf-8") as fp:
             content = fp.read()
         errs = scan_qml_for_security(content, filename=os.path.basename(path))
-        assert errs == [], f"{os.path.relpath(path, qml_dir)} failed security scan: {errs}"
+        assert errs == [], f"{os.path.relpath(path, QML_DIR)} failed security scan: {errs}"
 
     # Negative control 1: Text without textFormat: Text.PlainText
     nc1_errs = scan_qml_for_security("Item { Text { text: 'bad' } }")
@@ -282,19 +260,13 @@ def test_qml_plain_text_guard_and_negative_controls():
 
 
 def test_qml_no_layer_samples_and_no_multieffect_shadow_guard():
-    qml_dir = os.path.join(HERE, "..", "src", "overlay", "drawing", "qml")
-    all_qml = []
-    for root, _, files in os.walk(qml_dir):
-        for f in files:
-            if f.endswith(".qml"):
-                all_qml.append(os.path.join(root, f))
-    assert len(all_qml) >= 11
+    all_qml = drawing_qml_files()
 
     for path in all_qml:
         with open(path, "r", encoding="utf-8") as fp:
             content = fp.read()
         errs = scan_qml_for_render_guards(content)
-        assert errs == [], f"{os.path.relpath(path, qml_dir)} failed render guards: {errs}"
+        assert errs == [], f"{os.path.relpath(path, QML_DIR)} failed render guards: {errs}"
 
     # Negative controls
     assert scan_qml_for_render_guards("Item { layer.samples: 4 }") != []
@@ -304,8 +276,7 @@ def test_qml_no_layer_samples_and_no_multieffect_shadow_guard():
 
 def test_opaque_square_qml_loads_ready_without_a_window(app):
     engine = QQmlEngine()
-    component = QQmlComponent(engine, QUrl.fromLocalFile(os.path.abspath(OPAQUE_SQUARE_QML)))
-    assert component.status() == QQmlComponent.Status.Ready, [e.toString() for e in component.errors()]
+    component = load_qml(engine, OPAQUE_SQUARE_QML)
     root = component.create()
     assert root is not None
     assert root.property("squareX") == 100
@@ -505,12 +476,16 @@ class FakeQuickLayer(QWindow):
         self.sync_calls.append((args, kwargs))
 
 
+def _stub_window_calls(monkeypatch):
+    monkeypatch.setattr("src.overlay.window.protect_layer_handle", lambda w: None)
+    monkeypatch.setattr("src.overlay.window.apply_stacking", lambda plan: None)
+    monkeypatch.setattr("src.overlay.window.reassert_topmost", lambda *a, **k: None)
+
+
 def make_overlay(drawing_engine="quick", factory=None, monkeypatch=None):
     stack = RecordingStack()
     if monkeypatch:
-        monkeypatch.setattr("src.overlay.window.protect_layer_handle", lambda w: None)
-        monkeypatch.setattr("src.overlay.window.apply_stacking", lambda plan: None)
-        monkeypatch.setattr("src.overlay.window.reassert_topmost", lambda *a, **k: None)
+        _stub_window_calls(monkeypatch)
     overlay = OverlayWindow(
         queue.Queue(),
         stack=stack,
@@ -527,11 +502,23 @@ def make_overlay(drawing_engine="quick", factory=None, monkeypatch=None):
     return overlay, stack
 
 
+def _overlay_with_fake_layer(monkeypatch):
+    """A "quick" overlay whose layer factory returns the returned FakeQuickLayer."""
+    fake = FakeQuickLayer()
+    overlay, stack = make_overlay("quick", lambda *a, **k: fake, monkeypatch)
+    return overlay, fake
+
+
+def _count_restacks(overlay, monkeypatch):
+    """Replaces the stack's restack with a recorder; returns the list it appends to."""
+    restack_calls = []
+    monkeypatch.setattr(overlay.stack, "restack", lambda: restack_calls.append(True))
+    return restack_calls
+
+
 def test_quick_layer_scenegraph_error_signal_triggers_overlay_fallback(app, monkeypatch):
     """Pins that QuickDrawingLayer connects sceneGraphError in __init__ (F3)."""
-    monkeypatch.setattr("src.overlay.window.protect_layer_handle", lambda w: None)
-    monkeypatch.setattr("src.overlay.window.apply_stacking", lambda plan: None)
-    monkeypatch.setattr("src.overlay.window.reassert_topmost", lambda *a, **k: None)
+    _stub_window_calls(monkeypatch)
 
     layer = QuickDrawingLayer(protect=lambda w: None, log=lambda s: None)
     layer.setVisible = lambda v: None  # never show a native window
@@ -586,10 +573,8 @@ def test_overlay_window_creates_quick_layer_on_first_show_and_not_before(app, mo
 
 
 def test_overlay_window_restacks_on_quick_layer_creation(app, monkeypatch):
-    fake = FakeQuickLayer()
-    overlay, stack = make_overlay("quick", lambda *a, **k: fake, monkeypatch)
-    restack_calls = []
-    monkeypatch.setattr(overlay.stack, "restack", lambda: restack_calls.append(True))
+    overlay, fake = _overlay_with_fake_layer(monkeypatch)
+    restack_calls = _count_restacks(overlay, monkeypatch)
     try:
         overlay._mirror_layers(True)
         assert len(restack_calls) > 0
@@ -615,10 +600,8 @@ def test_overlay_window_factory_exception_falls_back_to_widgets_safely(app, caps
 
 
 def test_overlay_window_runtime_failure_falls_back_to_widgets(app, monkeypatch):
-    fake = FakeQuickLayer()
-    overlay, stack = make_overlay("quick", lambda *a, **k: fake, monkeypatch)
-    restack_calls = []
-    monkeypatch.setattr(overlay.stack, "restack", lambda: restack_calls.append(True))
+    overlay, fake = _overlay_with_fake_layer(monkeypatch)
+    restack_calls = _count_restacks(overlay, monkeypatch)
     try:
         overlay._mirror_layers(True)
         assert overlay.drawings is fake
@@ -639,8 +622,7 @@ def test_overlay_window_runtime_failure_falls_back_to_widgets(app, monkeypatch):
 
 
 def test_overlay_window_runtime_failure_shows_widgets_if_overlay_is_visible(app, monkeypatch):
-    fake = FakeQuickLayer()
-    overlay, stack = make_overlay("quick", lambda *a, **k: fake, monkeypatch)
+    overlay, fake = _overlay_with_fake_layer(monkeypatch)
     monkeypatch.setattr(overlay, "isVisible", lambda: True)
     try:
         overlay._mirror_layers(True)
@@ -652,8 +634,7 @@ def test_overlay_window_runtime_failure_shows_widgets_if_overlay_is_visible(app,
 
 
 def test_overlay_window_second_failed_signal_does_nothing(app, monkeypatch):
-    fake = FakeQuickLayer()
-    overlay, stack = make_overlay("quick", lambda *a, **k: fake, monkeypatch)
+    overlay, fake = _overlay_with_fake_layer(monkeypatch)
     try:
         overlay._mirror_layers(True)
         fake.failed.emit("first failure")
@@ -670,8 +651,7 @@ def test_overlay_window_second_failed_signal_does_nothing(app, monkeypatch):
 
 
 def test_overlay_window_close_event_after_fallback_does_not_touch_deleted_fake(app, monkeypatch):
-    fake = FakeQuickLayer()
-    overlay, stack = make_overlay("quick", lambda *a, **k: fake, monkeypatch)
+    overlay, fake = _overlay_with_fake_layer(monkeypatch)
     try:
         overlay._mirror_layers(True)
         fake.failed.emit("device lost")
@@ -794,19 +774,14 @@ def test_drawing_list_model_data_changed_covers_effects_and_animate(app):
 ])
 def test_each_effect_qml_loads_ready_without_a_window(app, effect_qml):
     engine = QQmlEngine()
-    path = os.path.join(HERE, "..", "src", "overlay", "drawing", "qml", "effects", effect_qml)
-    component = QQmlComponent(engine, QUrl.fromLocalFile(os.path.abspath(path)))
-    assert component.status() == QQmlComponent.Status.Ready, [e.toString() for e in component.errors()]
+    component = load_qml(engine, "effects", effect_qml)
     obj = component.create()
     assert obj is not None
 
 
 def test_pulse_qml_animation_properties_without_a_window(app):
-    from PyQt6.QtCore import QObject
     engine = QQmlEngine()
-    path = os.path.join(HERE, "..", "src", "overlay", "drawing", "qml", "effects", "Pulse.qml")
-    component = QQmlComponent(engine, QUrl.fromLocalFile(os.path.abspath(path)))
-    assert component.status() == QQmlComponent.Status.Ready
+    component = load_qml(engine, "effects", "Pulse.qml")
     obj = component.create()
     anim = obj.findChild(QObject, "pulseAnim")
     assert anim is not None
@@ -816,16 +791,13 @@ def test_pulse_qml_animation_properties_without_a_window(app):
 
 def test_draw_on_qml_shape_renderer_type_without_a_window(app):
     engine = QQmlEngine()
-    path = os.path.join(HERE, "..", "src", "overlay", "drawing", "qml", "effects", "DrawOn.qml")
-    component = QQmlComponent(engine, QUrl.fromLocalFile(os.path.abspath(path)))
-    assert component.status() == QQmlComponent.Status.Ready
+    component = load_qml(engine, "effects", "DrawOn.qml")
     obj = component.create()
     assert obj is not None
     assert obj.property("usesCurveRenderer") is True
 
 
 def test_drawing_layer_repeater_renders_all_kinds_with_all_effects(app):
-    from src.overlay.drawing.listmodel import DrawingListModel
     from src.overlay.drawing.model import DrawingStore, PutItems, AddCaption, Owner, parse_effects
 
     store = DrawingStore(clock=lambda: 100.0, geometry=(0, 0, 1920, 1080))
@@ -839,28 +811,19 @@ def test_drawing_layer_repeater_renders_all_kinds_with_all_effects(app):
     store.apply(PutItems(Owner.OUTSIDE, "highlight", (({"x": 50, "y": 60, "w": 200, "h": 100}, {"label": "hl1"}),), effects=all_effs))
     store.apply(AddCaption(Owner.OUTSIDE, "caption with colour", 5.0, effects=all_effs))
 
-    model = DrawingListModel()
-    model.sync(store)
-
     engine = QQmlEngine()
     warnings = []
     engine.warnings.connect(lambda ws: warnings.extend(w.toString() for w in ws))
-    component = QQmlComponent(engine, QUrl.fromLocalFile(os.path.abspath(DRAWING_LAYER_QML)))
-    assert component.status() == QQmlComponent.Status.Ready, [e.toString() for e in component.errors()]
-    root = component.createWithInitialProperties({"drawingModel": model})
-    assert root is not None
-    app.processEvents()
+    scene = _drawing_scene(app, store, engine=engine)
 
     # R6: assert number of delegates equals model rows and no QML warning logged
-    delegates = [ch for ch in root.childItems() if ch.property("item") is not None]
-    assert len(delegates) == model.rowCount() == 3
+    assert len(scene.items) == scene.model.rowCount() == 3
     assert warnings == []
 
 
 def test_pulse_scales_about_marker_point_and_highlight_centre_within_half_pixel(app):
     """#081 A3 fix (R2): pulse scales about marker point and box centre within 0.5px."""
     from PyQt6.QtCore import QPointF
-    from src.overlay.drawing.listmodel import DrawingListModel
     from src.overlay.drawing.model import DrawingStore, PutItems, Owner, parse_effects
 
     store = DrawingStore(clock=lambda: 100.0, geometry=(0, 0, 1920, 1080))
@@ -868,15 +831,8 @@ def test_pulse_scales_about_marker_point_and_highlight_centre_within_half_pixel(
     store.apply(PutItems(Owner.OUTSIDE, "marker", (({"x": 1000, "y": 500}, {"label": "m"}),), effects=eff))
     store.apply(PutItems(Owner.OUTSIDE, "highlight", (({"x": 800, "y": 400, "w": 200, "h": 100}, {"label": "h"}),), effects=eff))
 
-    model = DrawingListModel()
-    model.sync(store)
-
-    engine = QQmlEngine()
-    component = QQmlComponent(engine, QUrl.fromLocalFile(os.path.abspath(DRAWING_LAYER_QML)))
-    root = component.createWithInitialProperties({"drawingModel": model, "viewWidth": 1920.0})
-    app.processEvents()
-
-    items = [ch.property("item") for ch in root.childItems() if ch.property("item") is not None]
+    scene = _drawing_scene(app, store, viewWidth=1920.0)
+    root, items = scene.root, scene.items
     assert len(items) == 2
     mk = [it for it in items if it.property("markerX") is not None][0]
     hl = [it for it in items if it.property("boxX") is not None][0]
@@ -902,8 +858,6 @@ def test_pulse_scales_about_marker_point_and_highlight_centre_within_half_pixel(
 
 def test_plain_marker_and_highlight_have_no_optional_effects_and_requested_exist(app):
     """#081 A3 fix (R3): plain drawings have no optional effects; requested effects exist."""
-    from PyQt6.QtCore import QObject
-    from src.overlay.drawing.listmodel import DrawingListModel
     from src.overlay.drawing.model import DrawingStore, PutItems, Owner, parse_effects
 
     store = DrawingStore(clock=lambda: 100.0, geometry=(0, 0, 1920, 1080))
@@ -911,15 +865,8 @@ def test_plain_marker_and_highlight_have_no_optional_effects_and_requested_exist
     store.apply(PutItems(Owner.OUTSIDE, "marker", (({"x": 100, "y": 100}, {"label": ""}),)))
     store.apply(PutItems(Owner.OUTSIDE, "highlight", (({"x": 100, "y": 100, "w": 200, "h": 100}, {"label": ""}),)))
 
-    model = DrawingListModel()
-    model.sync(store)
-
-    engine = QQmlEngine()
-    component = QQmlComponent(engine, QUrl.fromLocalFile(os.path.abspath(DRAWING_LAYER_QML)))
-    root = component.createWithInitialProperties({"drawingModel": model, "viewWidth": 1920.0})
-    app.processEvents()
-
-    items = [ch.property("item") for ch in root.childItems() if ch.property("item") is not None]
+    scene = _drawing_scene(app, store, viewWidth=1920.0)
+    items = scene.items
     assert len(items) == 2
     for it in items:
         # Look up by objectName: no Glow, DrawOn, ColourTo or Pulse item
@@ -956,15 +903,8 @@ def test_plain_marker_and_highlight_have_no_optional_effects_and_requested_exist
     store_eff.apply(PutItems(Owner.OUTSIDE, "marker", (({"x": 100, "y": 100}, {}),), effects=all_eff))
     store_eff.apply(PutItems(Owner.OUTSIDE, "highlight", (({"x": 100, "y": 100, "w": 200, "h": 100}, {}),), effects=all_eff))
 
-    model_eff = DrawingListModel()
-    model_eff.sync(store_eff)
-
-    engine_eff = QQmlEngine()
-    component_eff = QQmlComponent(engine_eff, QUrl.fromLocalFile(os.path.abspath(DRAWING_LAYER_QML)))
-    root_eff = component_eff.createWithInitialProperties({"drawingModel": model_eff, "viewWidth": 1920.0})
-    app.processEvents()
-
-    items_eff = [ch.property("item") for ch in root_eff.childItems() if ch.property("item") is not None]
+    scene_eff = _drawing_scene(app, store_eff, viewWidth=1920.0)
+    items_eff = scene_eff.items
     assert len(items_eff) == 2
     for it in items_eff:
         assert it.findChild(QObject, "glowEffect") is not None
@@ -1023,11 +963,8 @@ def test_drawing_list_model_effects_role_validates_colours(app):
 
 def test_marker_glow_geometry_centering_and_ring_wholly_inside(app):
     """#081 A3 fix (R5): marker glow item and ring copy are centred on marker point and ring is wholly inside."""
-    from PyQt6.QtCore import QObject
     engine = QQmlEngine()
-    glow_qml = os.path.join(HERE, "..", "src", "overlay", "drawing", "qml", "effects", "Glow.qml")
-    component = QQmlComponent(engine, QUrl.fromLocalFile(os.path.abspath(glow_qml)))
-    assert component.status() == QQmlComponent.Status.Ready, [e.toString() for e in component.errors()]
+    component = load_qml(engine, "effects", "Glow.qml")
 
     marker_x, marker_y = 500.0, 300.0
 
@@ -1200,8 +1137,6 @@ def test_conftest_pins_visual_config_drawing_engine_to_widgets(app):
 def test_glow_follows_colour_to_or_keeps_own_colour(app):
     """#081 A4a S0: glow without colour follows colour_to; glow with own colour keeps it."""
     import time
-    from PyQt6.QtCore import QObject
-    from src.overlay.drawing.listmodel import DrawingListModel
     from src.overlay.drawing.model import DrawingStore, PutItems, Owner, parse_effects
 
     store = DrawingStore(clock=lambda: 100.0, geometry=(0, 0, 1920, 1080))
@@ -1219,16 +1154,8 @@ def test_glow_follows_colour_to_or_keeps_own_colour(app):
     ])
     store.apply(PutItems(Owner.OUTSIDE, "marker", (({"x": 500, "y": 500}, {"color": "#10B981"}),), replace=False, effects=eff_mk))
 
-    model = DrawingListModel()
-    model.sync(store)
-
-    engine = QQmlEngine()
-    component = QQmlComponent(engine, QUrl.fromLocalFile(os.path.abspath(DRAWING_LAYER_QML)))
-    assert component.status() == QQmlComponent.Status.Ready, [e.toString() for e in component.errors()]
-    root = component.createWithInitialProperties({"drawingModel": model, "viewWidth": 1920.0})
-    app.processEvents()
-
-    items = [ch.property("item") for ch in root.childItems() if ch.property("item") is not None]
+    scene = _drawing_scene(app, store, viewWidth=1920.0)
+    items = scene.items
     assert len(items) == 2
     hl_item = [it for it in items if it.property("boxX") is not None][0]
     mk_item = [it for it in items if it.property("markerX") is not None][0]

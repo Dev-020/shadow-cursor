@@ -16,6 +16,8 @@ test (evidence: internal notes §8):
 No Qt, no Windows: src/zorder.py is pure functions over plain tuples.
 Run: python -m pytest tests/test_zorder.py
 """
+# QT_QPA_PLATFORM: desktop-only (measured 2026-12-23, 1/20 failed offscreen:
+# test_visible_tooltip_stays_in_front_of_restacked_layers_and_hidden_takes_no_part; #151).
 
 import os
 import sys

@@ -23,6 +23,8 @@ Two things make or break the probe:
 
 Run: SHADOW_CURSOR_DESKTOP_TESTS=1 python -m pytest -q tests/test_desktop_protection.py
 """
+# QT_QPA_PLATFORM: desktop-only (skipped without SHADOW_CURSOR_DESKTOP_TESTS=1; it reads the real
+# Win32 foreground window, WindowFromPoint and the desktop Z-order; #151).
 
 import math
 import os

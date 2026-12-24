@@ -1824,3 +1824,176 @@ def test_pi_prompt_response_non_dict_data_treated_as_no_disposition(tmp_path, fo
         )
     assert events.of("on_turn_ended") == []
 
+
+# ---------------------------------------------------------------------------
+# P4a Pin Tests: MiddlemanSession._handle_pi_event (#143)
+# ---------------------------------------------------------------------------
+
+def _pi_session_with_turn(tmp_path, folders, *, with_turn=True):
+    """Build a bare MiddlemanSession(engine='pi') with a sentinel proc and optional active turn."""
+    session, events = make(tmp_path, folders, engine="pi", cls=MiddlemanSession)
+    proc = object()
+    turn = CliTurn(context=TurnContext(prompt="test")) if with_turn else None
+    session.proc = proc
+    session.current = turn
+    return session, events, proc, turn
+
+
+def test_pi_event_response_branches(tmp_path, folders):
+    # Prompt rejection uses explicit error or default message
+    session, events, proc, turn = _pi_session_with_turn(tmp_path, folders)
+    session._handle_pi_event(proc, {"type": "response", "command": "prompt", "success": False, "error": "bad model"})
+    assert events.of("on_turn_ended") == [(None, "bad model")]
+
+    session2, events2, proc2, _ = _pi_session_with_turn(tmp_path, folders)
+    session2._handle_pi_event(proc2, {"type": "response", "command": "prompt", "success": False})
+    assert events2.of("on_turn_ended") == [(None, "Prompt rejected by Pi")]
+
+    # Disposition handled / queued ends turn; other disposition and other commands are no-ops
+    for disp in ("handled", "queued"):
+        s, ev, p, _ = _pi_session_with_turn(tmp_path, folders)
+        s._handle_pi_event(p, {"type": "response", "command": "prompt", "success": True, "data": {"disposition": disp}})
+        assert ev.of("on_turn_ended") == [(None, f"Pi {disp} the prompt without starting a run.")]
+
+    s3, ev3, p3, _ = _pi_session_with_turn(tmp_path, folders)
+    s3._handle_pi_event(p3, {"type": "response", "command": "prompt", "success": True, "data": {"disposition": "started"}})
+    s3._handle_pi_event(p3, {"type": "response", "command": "other", "success": False, "error": "ignored"})
+    assert ev3.of("on_turn_ended") == []
+
+
+def test_pi_event_message_start_and_partial_stream_thinking_filter(tmp_path, folders):
+    session, events, proc, turn = _pi_session_with_turn(tmp_path, folders)
+    # Non-assistant message_start is ignored
+    session._handle_pi_event(proc, {"type": "message_start", "message": {"role": "user"}})
+    assert not hasattr(turn, "_pi_filter")
+
+    # Assistant message_start initializes per-message state
+    session._handle_pi_event(proc, {"type": "message_start", "message": {"role": "assistant"}})
+    assert turn._pi_curr_chunks == []
+    assert turn._pi_curr_had_delta is False
+
+    # Thinking events produce no output
+    for ev_type in ("thinking_delta", "thinking_start", "thinking_end", "text_end"):
+        session._handle_pi_event(proc, {"type": "message_update", "assistantMessageEvent": {"type": ev_type, "delta": "secret"}})
+    assert events.texts() == []
+
+    # Partial <think> tag across deltas plus untyped delta fallback
+    session._handle_pi_event(proc, {"type": "message_update", "assistantMessageEvent": {"type": "text_delta", "delta": "A <thi"}})
+    session._handle_pi_event(proc, {"type": "message_update", "assistantMessageEvent": {"text": "nk>hidden</think> B"}})
+    # Untyped delta with no tag key is ignored
+    session._handle_pi_event(proc, {"type": "message_update", "assistantMessageEvent": {}})
+    # Trailing partial tag prefix flushed at message_end (leading space emits right away)
+    session._handle_pi_event(proc, {"type": "message_update", "assistantMessageEvent": {"type": "text_delta", "delta": " <th"}})
+    assert "".join(events.texts()) == "A  B "
+
+    session._handle_pi_event(proc, {"type": "message_end", "message": {"role": "assistant", "usage": {"input": 10, "output": 5}}})
+    assert "".join(events.texts()) == "A  B <th"
+    assert turn._pi_last_assistant_text == "A  B <th"
+    assert turn._pi_curr_chunks == []
+    assert turn._pi_curr_had_delta is False
+    assert session._pi_context == 15
+
+    # Without a turn, inline think tags are stripped via regex and clean text passes through
+    s_no, ev_no, p_no, _ = _pi_session_with_turn(tmp_path, folders, with_turn=False)
+    s_no._handle_pi_event(p_no, {"type": "message_update", "assistantMessageEvent": {"type": "text_delta", "delta": "<think>x</think>hi<think>"}})
+    s_no._handle_pi_event(p_no, {"type": "message_update", "assistantMessageEvent": {"type": "text_delta", "delta": "!"}})
+    assert ev_no.texts() == ["hi", "!"]
+
+
+def test_pi_event_tool_execution_start_and_end_branches(tmp_path, folders):
+    session, events, proc, turn = _pi_session_with_turn(tmp_path, folders)
+    # Prefixed MCP tool name stripped and deduplicated by call id
+    session._handle_pi_event(proc, {"type": "tool_execution_start", "toolName": "mcp__shadow-cursor__read_file", "toolCallId": "c1"})
+    session._handle_pi_event(proc, {"type": "tool_execution_start", "toolName": "mcp__shadow-cursor__read_file", "toolCallId": "c1"})
+    session._handle_pi_event(proc, {"type": "tool_execution_start", "name": "look"})
+    assert turn.tools == ["read_file", "look"]
+    assert events.of("on_tool_call") == [("read_file",), ("look",)]
+
+    # Without an active turn, tool call still forwards unconditionally
+    s_no, ev_no, p_no, _ = _pi_session_with_turn(tmp_path, folders, with_turn=False)
+    s_no._handle_pi_event(p_no, {"type": "tool_execution_start", "name": "look"})
+    s_no._handle_pi_event(p_no, {"type": "tool_execution_start", "name": "look"})
+    assert ev_no.of("on_tool_call") == [("look",), ("look",)]
+
+    # tool_execution_end: non-error ignored; list, str, and non-str/list content checked for denials
+    session._handle_pi_event(proc, {"type": "tool_execution_end", "isError": False, "result": {"content": "Permission denied"}})
+    session._handle_pi_event(proc, {"type": "tool_execution_end", "isError": True, "toolName": "read_file", "result": {"content": "plain failure"}})
+    session._handle_pi_event(proc, {"type": "tool_execution_end", "isError": True, "toolName": "mcp__shadow-cursor__read_file", "result": {"content": [{"type": "text", "text": "Permission denied: secret"}, {"type": "image", "text": "ignored"}]}})
+    session._handle_pi_event(proc, {"type": "tool_execution_end", "isError": True, "name": "look", "result": {"content": "auto-denied"}})
+    session._handle_pi_event(proc, {"type": "tool_execution_end", "isError": True, "name": "stat", "result": {"content": {"msg": "deny rule"}}})
+    assert events.of("on_denial") == [
+        ("read_file", "Permission denied: secret"),
+        ("look", "auto-denied"),
+        ("stat", "{'msg': 'deny rule'}"),
+    ]
+
+
+def test_pi_event_message_end_fallback_flush_and_stop_reasons(tmp_path, folders):
+    # Non-assistant message_end ignored
+    session, events, proc, turn = _pi_session_with_turn(tmp_path, folders)
+    session._handle_pi_event(proc, {"type": "message_end", "message": {"role": "user", "stopReason": "error"}})
+    assert turn.error is None
+
+    # No deltas -> fallback extracts content blocks and strips think tags
+    session._handle_pi_event(proc, {
+        "type": "message_end",
+        "message": {"role": "assistant", "content": [{"type": "text", "text": "<think>t</think>Fallback"}]},
+    })
+    assert events.texts() == ["Fallback"]
+    assert turn._pi_last_assistant_text == "Fallback"
+
+    # Flush without prior delta still runs fallback (pins existing quirk)
+    s2, ev2, p2, t2 = _pi_session_with_turn(tmp_path, folders)
+    s2._handle_pi_event(p2, {"type": "message_update", "assistantMessageEvent": {"type": "text_delta", "delta": "<th"}})
+    s2._handle_pi_event(p2, {
+        "type": "message_end",
+        "message": {"role": "assistant", "content": [{"type": "text", "text": "FB"}], "stopReason": "aborted"},
+    })
+    assert ev2.texts() == ["<th", "FB"]
+    assert t2._pi_last_assistant_text == "<thFB"
+    assert t2.error == "assistant aborted"
+
+    # Explicit errorMessage overrides default stopReason error
+    s3, _, p3, t3 = _pi_session_with_turn(tmp_path, folders)
+    s3._handle_pi_event(p3, {"type": "message_end", "message": {"role": "assistant", "stopReason": "error", "errorMessage": "boom"}})
+    assert t3.error == "boom"
+
+
+def test_pi_event_retry_and_agent_settled_priority(tmp_path, folders):
+    # auto_retry_start clears error; auto_retry_end sets error only on success is False
+    session, events, proc, turn = _pi_session_with_turn(tmp_path, folders)
+    turn.error = "transient"
+    session._handle_pi_event(proc, {"type": "auto_retry_start"})
+    assert turn.error is None
+    session._handle_pi_event(proc, {"type": "auto_retry_end", "success": True, "finalError": "ignored"})
+    assert turn.error is None
+    session._handle_pi_event(proc, {"type": "auto_retry_end", "success": False})
+    assert turn.error == "auto retry failed"
+    session._handle_pi_event(proc, {"type": "auto_retry_end", "success": False, "finalError": "hard fail"})
+    assert turn.error == "hard fail"
+
+    # aborted takes priority over recorded_error; context emitted before turn_ended only for current proc
+    session._pi_context = 250
+    session._handle_pi_event(proc, {"type": "agent_settled", "aborted": True})
+    assert events.names() == ["on_context", "on_turn_ended"]
+    assert events.of("on_context") == [(250,)]
+    assert events.of("on_turn_ended") == [(None, "Pi execution aborted")]
+    assert session._pi_context is None
+
+    # Stale proc clears _pi_context and emits neither on_context nor on_turn_ended
+    s2, ev2, p2, t2 = _pi_session_with_turn(tmp_path, folders)
+    t2.error = "boom"
+    s2._pi_context = 999
+    s2.proc = object()  # different from p2
+    s2._handle_pi_event(p2, {"type": "agent_settled", "aborted": False})
+    assert ev2.of("on_context") == []
+    assert ev2.of("on_turn_ended") == []
+    assert s2._pi_context is None
+
+    # Normal settled emits last assistant text; unknown event is no-op
+    s3, ev3, p3, t3 = _pi_session_with_turn(tmp_path, folders)
+    t3._pi_last_assistant_text = "final answer"
+    s3._handle_pi_event(p3, {"type": "unknown_event"})
+    s3._handle_pi_event(p3, {"type": "agent_settled", "aborted": False})
+    assert ev3.of("on_turn_ended") == [("final answer", None)]
+

@@ -25,18 +25,7 @@ from src.hud_presence import (
     load_hud_state,
     save_hud_state,
 )
-
-
-class FakeClock:
-    def __init__(self, initial: float = 100.0) -> None:
-        self.now = float(initial)
-
-    def __call__(self) -> float:
-        return self.now
-
-    def advance(self, seconds: float) -> float:
-        self.now += float(seconds)
-        return self.now
+from hud_test_helpers import FakeClock
 
 
 # ---------------------------------------------------------------------------

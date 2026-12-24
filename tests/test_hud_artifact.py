@@ -477,31 +477,15 @@ def test_artifact_row_long_title_and_first_line_minimum_width(app, tmp_path):
 @pytest.mark.parametrize("middleman_available", [False, True])
 def test_hud_smallest_width_artifact_row_not_cut_off(app, tmp_path, middleman_available):
     """AC #2 (#074): On a summoned HUD at smallest width, document/figure ArtifactRows and reply parts stay within the panel."""
-    class FakePool:
-        def is_busy(self):
-            return False
-
-    class FakeTurns:
-        pass
+    from hud_test_helpers import summoned_min_width_hud
 
     doc = tmp_path / "doc.md"
     doc.write_text("ok", encoding="utf-8")
     fig = tmp_path / "fig.png"
     fig.write_bytes(b"")
 
-    pool = FakePool()
-    thread = Thread("middleman" if middleman_available else "frontline", run_async=False)
-    hud = HudWindow(pool, thread, turns=FakeTurns() if middleman_available else None)
+    hud, thread, vp_w = summoned_min_width_hud(app, middleman_available)
     try:
-        min_w = hud._effective_min_width()
-        hud.resize(min_w, 500)
-        hud.summon(previous_hwnd=0)
-        app.processEvents()
-
-        assert hud.reading_panel.isVisible()
-        vp_w = hud.reading_panel.viewport().width()
-        assert vp_w >= 350
-        assert hud.target_chip.isVisible() is middleman_available
 
         reply_part = Part(kind="reply", text="Here is the artifact summary. " + ("word " * 30))
         doc_part = _make_artifact_part(

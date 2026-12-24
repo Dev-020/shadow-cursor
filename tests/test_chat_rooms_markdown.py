@@ -7,6 +7,7 @@ no image ever loaded, links opened only on a click and only for http/https, math
 Widgets only (no window is shown); a temp ledger where a run is needed.
 Run: python -m pytest tests/test_chat_rooms_markdown.py
 """
+# QT_QPA_PLATFORM: offscreen-safe (measured 2026-12-23, 37/37 passed; #151).
 
 import os
 import sys
@@ -220,6 +221,10 @@ def test_each_supported_markdown_element_renders(app):
     assert "<h1" in html and "font-weight:700;\">bold" in html and "font-style:italic;\">italic" in html
     assert "<ul" in html and "<ol" in html and "<li" in html
     assert "fenced code" in html
+    fenced_block = _block_with_text(doc, "fenced code")
+    assert fenced_block.blockFormat().property(QTextFormat.Property.BlockCodeFence) == "`"
+    # Qt sets a platform monospace font family on fenced code fragments ("Courier New" on Windows, "monospace" offscreen).
+    assert _fragment_format(doc, "fenced code").fontFamily().lower() in {"monospace", "courier new"}
     assert '<a href="https://example.com">' in html
     assert "<table" in html
     quoted_doc = markdown_document("> quoted")
@@ -229,6 +234,16 @@ def test_each_supported_markdown_element_renders(app):
     code = _fragment_format(markdown_document("plain `inline code` after"), "inline code")
     assert code.fontFixedPitch()
     assert not _fragment_format(markdown_document("plain `inline code` after"), "plain ").fontFixedPitch()
+
+
+def _block_with_text(doc, text):
+    """The first text block of `doc` whose plain text equals `text`."""
+    block = doc.begin()
+    while block.isValid():
+        if block.text() == text:
+            return block
+        block = block.next()
+    raise AssertionError(f"no block {text!r} in {doc.toPlainText()!r}")
 
 
 def _fragment_format(doc, text):

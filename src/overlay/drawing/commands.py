@@ -36,7 +36,7 @@ DEFAULT_CAPTION_DURATION = 4.0
 # The owners a queued command may name. USER only ever comes through clear_all().
 _QUEUE_OWNERS = (Owner.FRONTLINE, Owner.MIDDLEMAN, Owner.ORCHESTRATOR, Owner.OUTSIDE)
 
-# Logged once per distinct value; a test can clear these.
+# GUI thread only (overlay command parsing runs on the Qt thread). Logged once per distinct value; a test can clear these.
 _BAD_OWNERS_LOGGED: set = set()
 _UNKNOWN_ACTIONS_LOGGED: set = set()
 _BAD_TRANSFORMS_LOGGED: set = set()
@@ -123,6 +123,24 @@ def _child_color(child: Dict[str, Any], default: Optional[str]) -> Optional[str]
     return default
 
 
+def _item_props(raw: Dict[str, Any], default_color: str) -> Dict[str, Any]:
+    color = raw.get("color")
+    return {
+        "label": _text(raw.get("label")),
+        "color": color if isinstance(color, str) and color else default_color,
+    }
+
+
+def _rect_coords(raw: Dict[str, Any]) -> Optional[Tuple[float, float, float, float]]:
+    x = _number(raw.get("x"))
+    y = _number(raw.get("y"))
+    w = _number(raw.get("w"))
+    h = _number(raw.get("h"))
+    if x is None or y is None or w is None or h is None:
+        return None
+    return x, y, w, h
+
+
 def _marker_items(markers: List[Any]) -> Tuple:
     items = []
     for raw in markers:
@@ -131,10 +149,7 @@ def _marker_items(markers: List[Any]) -> Tuple:
         x, y = _number(raw.get("x", 0)), _number(raw.get("y", 0))
         if x is None or y is None:
             continue
-        color = raw.get("color")
-        items.append(({"x": x, "y": y},
-                      {"label": _text(raw.get("label")),
-                       "color": color if isinstance(color, str) and color else DEFAULT_MARKER_COLOR}))
+        items.append(({"x": x, "y": y}, _item_props(raw, DEFAULT_MARKER_COLOR)))
     return tuple(items)
 
 
@@ -147,16 +162,13 @@ def _highlight_items(regions: List[Any]) -> Tuple:
         w, h = _number(raw.get("w", 0)), _number(raw.get("h", 0))
         if x is None or y is None or w is None or h is None:
             continue
-        color = raw.get("color")
-        items.append(({"x": x, "y": y, "w": w, "h": h},
-                      {"label": _text(raw.get("label")),
-                       "color": color if isinstance(color, str) and color else VISUAL_CONFIG.highlight_color}))
+        items.append(({"x": x, "y": y, "w": w, "h": h}, _item_props(raw, VISUAL_CONFIG.highlight_color)))
     return tuple(items)
 
 
-def _replace(command: Dict[str, Any]) -> bool:
-    value = command.get("clear_existing", True)
-    return True if value is None else bool(value)
+def _replace(command: Dict[str, Any], default: bool = True) -> bool:
+    value = command.get("clear_existing", default)
+    return default if value is None else bool(value)
 
 
 # -- the `shapes` command: one list of drawings of different kinds (#082 P1) --------------------
@@ -393,6 +405,198 @@ def to_store_ops(command: Any) -> List[Any]:
         return []
 
 
+def _cursors_ops(command: Dict[str, Any], owner: Owner, effects: Tuple) -> List[Any]:
+    markers = command.get("markers")
+    if not isinstance(markers, list):
+        return []
+    return [PutItems(owner, KIND_MARKER, _marker_items(markers), _replace(command), _lifetime(command), effects=effects)]
+
+
+def _highlight_cmd_ops(command: Dict[str, Any], owner: Owner, effects: Tuple) -> List[Any]:
+    regions = command.get("regions")
+    if not isinstance(regions, list):
+        return []
+    return [PutItems(owner, KIND_HIGHLIGHT, _highlight_items(regions), _replace(command), _lifetime(command), effects=effects)]
+
+
+def _caption_ops(command: Dict[str, Any], owner: Owner, effects: Tuple) -> List[Any]:
+    text = command.get("text", "")
+    if not isinstance(text, str):
+        return []
+    duration = _number(command.get("duration"))
+    return [AddCaption(owner, text, DEFAULT_CAPTION_DURATION if duration is None else duration, effects=effects)]
+
+
+def _text_ops(command: Dict[str, Any], owner: Owner, effects: Tuple) -> List[Any]:
+    x = _number(command.get("x", 0))
+    y = _number(command.get("y", 0))
+    if x is None or y is None:
+        return []
+    text = command.get("text", "")
+    if not isinstance(text, str):
+        return []
+    color = command.get("color")
+    color = color if isinstance(color, str) and color else None
+    style = command.get("style", "auto")
+    if not isinstance(style, str):
+        style = "auto"
+    return [AddText(owner, x, y, text, color=color, style=style, replace=_replace(command, False),
+                    duration=_lifetime(command), effects=effects)]
+
+
+def _image_ops(command: Dict[str, Any], owner: Owner, effects: Tuple) -> List[Any]:
+    rect = _rect_coords(command)
+    if rect is None:
+        return []
+    x, y, w, h = rect
+    image_id = command.get("image_id")
+    if not (isinstance(image_id, str) and FIG_ID_PATTERN.match(image_id)):
+        return []
+    fit = command.get("fit", "contain")
+    if fit not in ("contain", "stretch"):
+        fit = "contain"
+    return [PutImage(owner, x, y, w, h, image_id, fit=fit, replace=_replace(command, False),
+                     duration=_lifetime(command), effects=effects)]
+
+
+def _parse_group_transform(transform_raw: Any, owner: Owner) -> Optional[Transform]:
+    if not isinstance(transform_raw, dict):
+        _log_bad_transform_once(owner, "missing or non-dict transform")
+        return None
+    transform = None
+    if "affine" in transform_raw:
+        affine_vals = transform_raw.get("affine")
+        if isinstance(affine_vals, (list, tuple)) and len(affine_vals) == 6:
+            transform = Transform.affine(*affine_vals)
+    elif "quad" in transform_raw:
+        quad_raw = transform_raw.get("quad")
+        if isinstance(quad_raw, dict):
+            src_pts = quad_raw.get("from")
+            dst_pts = quad_raw.get("to")
+            if src_pts is not None and dst_pts is not None:
+                transform = Transform.quad_to_quad(src_pts, dst_pts)
+    if transform is None:
+        _log_bad_transform_once(owner, "invalid or degenerate transform")
+    return transform
+
+
+def _clean_group_marker(ch: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    cx = _number(ch.get("x"))
+    cy = _number(ch.get("y"))
+    if cx is None or cy is None:
+        return None
+    return {
+        "kind": "marker",
+        "x": cx,
+        "y": cy,
+        "label": _text(ch.get("label")),
+        "color": _child_color(ch, DEFAULT_MARKER_COLOR),
+    }
+
+
+def _clean_group_highlight(ch: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    rect = _rect_coords(ch)
+    if rect is None:
+        return None
+    cx, cy, cw, ch_h = rect
+    return {
+        "kind": "highlight",
+        "x": cx,
+        "y": cy,
+        "w": cw,
+        "h": ch_h,
+        "label": _text(ch.get("label")),
+        "color": _child_color(ch, VISUAL_CONFIG.highlight_color),
+    }
+
+
+def _clean_group_text(ch: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    cx = _number(ch.get("x"))
+    cy = _number(ch.get("y"))
+    if cx is None or cy is None:
+        return None
+    return {
+        "kind": "text",
+        "x": cx,
+        "y": cy,
+        "text": _text(ch.get("text")),
+        "color": _child_color(ch, None),
+        "style": ch.get("style", "auto"),
+    }
+
+
+def _clean_group_image(ch: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    rect = _rect_coords(ch)
+    cid = ch.get("image_id")
+    if rect is None or not (isinstance(cid, str) and FIG_ID_PATTERN.match(cid)):
+        return None
+    cx, cy, cw, ch_h = rect
+    fit = ch.get("fit", "contain")
+    if fit not in ("contain", "stretch"):
+        fit = "contain"
+    return {
+        "kind": "image",
+        "x": cx,
+        "y": cy,
+        "w": cw,
+        "h": ch_h,
+        "image_id": cid,
+        "fit": fit,
+    }
+
+
+_GROUP_CHILD_CLEANERS = {
+    "marker": _clean_group_marker,
+    "highlight": _clean_group_highlight,
+    "text": _clean_group_text,
+    "image": _clean_group_image,
+}
+
+
+def _group_ops(command: Dict[str, Any], owner: Owner, effects: Tuple) -> List[Any]:
+    transform = _parse_group_transform(command.get("transform"), owner)
+    if transform is None:
+        return []
+    children_raw = command.get("children")
+    if not isinstance(children_raw, list):
+        children_raw = []
+    valid_children = []
+    for ch in children_raw:
+        if not isinstance(ch, dict):
+            continue
+        ckind = ch.get("kind")
+        cleaner = _GROUP_CHILD_CLEANERS.get(ckind) if isinstance(ckind, str) else None
+        if cleaner is None:
+            continue
+        cleaned = cleaner(ch)
+        if cleaned is not None:
+            valid_children.append(cleaned)
+    return [PutGroup(owner, transform, tuple(valid_children), replace=_replace(command, False),
+                     duration=_lifetime(command), effects=effects)]
+
+
+def _clear_ops(command: Dict[str, Any], owner: Owner, effects: Tuple) -> List[Any]:
+    return [ClearOwner(owner), ResetFlight(owner)]
+
+
+def _pointer_ops(command: Dict[str, Any], owner: Owner, effects: Tuple) -> List[Any]:
+    return [PointerCommand(command)]
+
+
+_ACTION_HANDLERS = {
+    "cursors": _cursors_ops,
+    "highlight": _highlight_cmd_ops,
+    "caption": _caption_ops,
+    "text": _text_ops,
+    "shapes": _shapes_ops,
+    "image": _image_ops,
+    "group": _group_ops,
+    "clear": _clear_ops,
+    "cursor": _pointer_ops,
+    "cursor_state": _pointer_ops,
+}
+
+
 def _to_store_ops(command: Any) -> List[Any]:
     if not isinstance(command, dict):
         return []
@@ -401,170 +605,9 @@ def _to_store_ops(command: Any) -> List[Any]:
 
     effects = parse_effects(command.get("effects")) if "effects" in command else ()
 
-    if action == "cursors":
-        markers = command.get("markers")
-        if not isinstance(markers, list):
-            return []
-        return [PutItems(owner, KIND_MARKER, _marker_items(markers), _replace(command), _lifetime(command), effects=effects)]
-
-    if action == "highlight":
-        regions = command.get("regions")
-        if not isinstance(regions, list):
-            return []
-        return [PutItems(owner, KIND_HIGHLIGHT, _highlight_items(regions), _replace(command), _lifetime(command), effects=effects)]
-
-    if action == "caption":
-        text = command.get("text", "")
-        if not isinstance(text, str):
-            return []
-        duration = _number(command.get("duration"))
-        return [AddCaption(owner, text, DEFAULT_CAPTION_DURATION if duration is None else duration, effects=effects)]
-
-    if action == "text":
-        x = _number(command.get("x", 0))
-        y = _number(command.get("y", 0))
-        if x is None or y is None:
-            return []
-        text = command.get("text", "")
-        if not isinstance(text, str):
-            return []
-        color = command.get("color")
-        color = color if isinstance(color, str) and color else None
-        style = command.get("style", "auto")
-        if not isinstance(style, str):
-            style = "auto"
-        replace_val = command.get("clear_existing", False)
-        replace = bool(replace_val) if replace_val is not None else False
-        duration = _lifetime(command)
-        return [AddText(owner, x, y, text, color=color, style=style, replace=replace, duration=duration, effects=effects)]
-
-    if action == "shapes":
-        return _shapes_ops(command, owner, effects)
-
-    if action == "image":
-        x = _number(command.get("x"))
-        y = _number(command.get("y"))
-        w = _number(command.get("w"))
-        h = _number(command.get("h"))
-        if x is None or y is None or w is None or h is None:
-            return []
-        image_id = command.get("image_id")
-        if not (isinstance(image_id, str) and FIG_ID_PATTERN.match(image_id)):
-            return []
-        fit = command.get("fit", "contain")
-        if fit not in ("contain", "stretch"):
-            fit = "contain"
-        replace_val = command.get("clear_existing", False)
-        replace = bool(replace_val) if replace_val is not None else False
-        duration = _lifetime(command)
-        return [PutImage(owner, x, y, w, h, image_id, fit=fit, replace=replace, duration=duration, effects=effects)]
-
-    if action == "group":
-        transform_raw = command.get("transform")
-        if not isinstance(transform_raw, dict):
-            _log_bad_transform_once(owner, "missing or non-dict transform")
-            return []
-        transform = None
-        if "affine" in transform_raw:
-            affine_vals = transform_raw.get("affine")
-            if isinstance(affine_vals, (list, tuple)) and len(affine_vals) == 6:
-                transform = Transform.affine(*affine_vals)
-        elif "quad" in transform_raw:
-            quad_raw = transform_raw.get("quad")
-            if isinstance(quad_raw, dict):
-                src_pts = quad_raw.get("from")
-                dst_pts = quad_raw.get("to")
-                if src_pts is not None and dst_pts is not None:
-                    transform = Transform.quad_to_quad(src_pts, dst_pts)
-        if transform is None:
-            _log_bad_transform_once(owner, "invalid or degenerate transform")
-            return []
-
-        children_raw = command.get("children")
-        if not isinstance(children_raw, list):
-            children_raw = []
-
-        valid_children = []
-        for ch in children_raw:
-            if not isinstance(ch, dict):
-                continue
-            ckind = ch.get("kind")
-            if ckind == "group":
-                continue  # nested groups dropped
-            elif ckind == "marker":
-                cx = _number(ch.get("x"))
-                cy = _number(ch.get("y"))
-                if cx is None or cy is None:
-                    continue
-                valid_children.append({
-                    "kind": "marker",
-                    "x": cx,
-                    "y": cy,
-                    "label": _text(ch.get("label")),
-                    "color": _child_color(ch, DEFAULT_MARKER_COLOR),
-                })
-            elif ckind == "highlight":
-                cx = _number(ch.get("x"))
-                cy = _number(ch.get("y"))
-                cw = _number(ch.get("w"))
-                ch_h = _number(ch.get("h"))
-                if cx is None or cy is None or cw is None or ch_h is None:
-                    continue
-                valid_children.append({
-                    "kind": "highlight",
-                    "x": cx,
-                    "y": cy,
-                    "w": cw,
-                    "h": ch_h,
-                    "label": _text(ch.get("label")),
-                    "color": _child_color(ch, VISUAL_CONFIG.highlight_color),
-                })
-            elif ckind == "text":
-                cx = _number(ch.get("x"))
-                cy = _number(ch.get("y"))
-                if cx is None or cy is None:
-                    continue
-                valid_children.append({
-                    "kind": "text",
-                    "x": cx,
-                    "y": cy,
-                    "text": _text(ch.get("text")),
-                    "color": _child_color(ch, None),
-                    "style": ch.get("style", "auto"),
-                })
-            elif ckind == "image":
-                cx = _number(ch.get("x"))
-                cy = _number(ch.get("y"))
-                cw = _number(ch.get("w"))
-                ch_h = _number(ch.get("h"))
-                cid = ch.get("image_id")
-                if cx is None or cy is None or cw is None or ch_h is None:
-                    continue
-                if not (isinstance(cid, str) and FIG_ID_PATTERN.match(cid)):
-                    continue
-                fit = ch.get("fit", "contain")
-                if fit not in ("contain", "stretch"):
-                    fit = "contain"
-                valid_children.append({
-                    "kind": "image",
-                    "x": cx,
-                    "y": cy,
-                    "w": cw,
-                    "h": ch_h,
-                    "image_id": cid,
-                    "fit": fit,
-                })
-
-        replace_val = command.get("clear_existing", False)
-        replace = bool(replace_val) if replace_val is not None else False
-        duration = _lifetime(command)
-        return [PutGroup(owner, transform, tuple(valid_children), replace=replace, duration=duration, effects=effects)]
-
-    if action == "clear":
-        return [ClearOwner(owner), ResetFlight(owner)]
-
-    if action in ("cursor", "cursor_state"):
-        return [PointerCommand(command)]
+    handler = _ACTION_HANDLERS.get(action) if isinstance(action, str) else None
+    if handler is not None:
+        return handler(command, owner, effects)
 
     key = repr(action)[:80]
     if key not in _UNKNOWN_ACTIONS_LOGGED:

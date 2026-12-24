@@ -5,6 +5,7 @@ Configuration parameters for Shadow Cursor.
 import math
 import os
 import re
+import threading
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -44,6 +45,19 @@ def _load_dotenv(environ=os.environ, dotenv_path=None) -> None:
 _load_dotenv()
 
 
+_logged_warnings: set[str] = set()
+_logged_warnings_lock = threading.Lock()
+
+
+def _log_once(msg: str) -> None:
+    """Print each distinct warning at most once, without importing src.transcript."""
+    with _logged_warnings_lock:
+        if msg in _logged_warnings:
+            return
+        _logged_warnings.add(msg)
+    print(f"[Shadow Cursor] {msg}", flush=True)
+
+
 def dotenv_settings(environ=os.environ, dotenv_path=None) -> dict[str, str]:
     """Return key-value pairs from .env without loading them into the environment."""
     if environ.get("SHADOW_CURSOR_SKIP_DOTENV") == "1" or dotenv_values is None or find_dotenv is None:
@@ -57,9 +71,7 @@ def dotenv_settings(environ=os.environ, dotenv_path=None) -> dict[str, str]:
             return {}
         return {k: v for k, v in raw.items() if isinstance(k, str) and isinstance(v, str)}
     except Exception as exc:  # noqa: BLE001 -- best-effort .env read; log once and fall back to {}
-        from src.transcript import log_once
-
-        log_once(f"config: could not read .env settings: {exc}")
+        _log_once(f"config: could not read .env settings: {exc}")
         return {}
 
 

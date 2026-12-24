@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
+from starlette.routing import Route
 
 import src.bridge as bridge_module
 from src.bridge import (
@@ -41,10 +42,11 @@ _VALID_PAYLOADS = {
 
 def _non_session_routes(app):
     routes = []
+    session_paths = {"/orch/tools", "/orch/call", "/mm/tools", "/mm/call"}
     for route in app.routes:
-        if not isinstance(route, APIRoute):
+        if not isinstance(route, (APIRoute, Route)):
             continue
-        if route.path.startswith("/orch/") or route.path.startswith("/mm/"):
+        if route.path in session_paths:
             continue
         for method in sorted(route.methods - {"HEAD", "OPTIONS"}):
             routes.append((method, route.path))
@@ -133,9 +135,17 @@ def test_write_and_read_bridge_token_with_owner_only_acl(tmp_path, monkeypatch):
     if os.name == "nt":
         acl = subprocess.run(["icacls", str(path)], check=True, capture_output=True, text=True).stdout
         user = os.environ.get("USERNAME", "")
-        assert user.lower() in acl.lower()
-        assert "everyone" not in acl.lower()
-        assert "builtin\\users" not in acl.lower()
+        ace_lines = [
+            ln.strip()
+            for ln in acl.splitlines()
+            if ln.strip() and not ln.strip().lower().startswith("successfully processed")
+        ]
+        assert len(ace_lines) == 1, f"expected only the current user ACE, got: {ace_lines}"
+        entry = ace_lines[0]
+        assert "(I)" not in entry, f"unexpected inherited ACE: {entry}"
+        ace = entry[len(str(path)):].strip() if entry.lower().startswith(str(path).lower()) else entry
+        principal = ace.split(":", 1)[0]
+        assert principal.split("\\")[-1].lower() == user.lower()
 
     assert read_bridge_token(environ={}) == token
     assert read_bridge_token(environ={BRIDGE_TOKEN_ENV: "env-override-token"}) == "env-override-token"
@@ -212,6 +222,28 @@ def test_mcp_server_reads_token_from_file_and_env_and_authenticates_against_brid
     assert "wrong-env-token" not in json.dumps(err)
 
 
+def _install_fake_requests_post(monkeypatch, tc):
+    import requests
+
+    # Reason for adapter: route requests.post into FastAPI TestClient without binding a local TCP port.
+    def fake_post(url, json=None, headers=None, timeout=5):
+        resp = tc.post(url.replace("http://127.0.0.1:32123", ""), json=json, headers=headers)
+
+        class _Resp:
+            status_code = resp.status_code
+
+            def raise_for_status(self):
+                if self.status_code >= 400:
+                    raise requests.HTTPError(f"{self.status_code}")
+
+            def json(self):
+                return resp.json()
+
+        return _Resp()
+
+    monkeypatch.setattr(requests, "post", fake_post)
+
+
 def test_python_client_reads_token_from_file_and_env(tmp_path, monkeypatch):
     import requests
     from clients.python_client import ShadowCursor
@@ -224,21 +256,7 @@ def test_python_client_reads_token_from_file_and_env(tmp_path, monkeypatch):
     app = create_bridge_app(commands, monitor_source=lambda: MONITORS, bridge_token=token)
     tc = TestClient(app)
 
-    # Reason for adapter: route requests.post into FastAPI TestClient without binding a local TCP port.
-    def fake_post(url, json=None, headers=None, timeout=5):
-        path = url.replace("http://127.0.0.1:32123", "")
-        resp = tc.post(path, json=json, headers=headers)
-
-        class _Resp:
-            status_code = resp.status_code
-            def raise_for_status(self):
-                if self.status_code >= 400:
-                    raise requests.HTTPError(f"{self.status_code}")
-            def json(self):
-                return resp.json()
-        return _Resp()
-
-    monkeypatch.setattr(requests, "post", fake_post)
+    _install_fake_requests_post(monkeypatch, tc)
 
     # 1. Reads from file
     sc = ShadowCursor()
@@ -429,20 +447,7 @@ def test_python_client_rereads_rotated_token_after_restart(tmp_path, monkeypatch
     commands = queue.Queue()
     tc = TestClient(create_bridge_app(commands, monitor_source=lambda: MONITORS, bridge_token=tok2))
 
-    # Reason for adapter: route requests.post into TestClient without binding a local TCP port.
-    def fake_post(url, json=None, headers=None, timeout=5):
-        resp = tc.post(url.replace("http://127.0.0.1:32123", ""), json=json, headers=headers)
-
-        class _Resp:
-            status_code = resp.status_code
-            def raise_for_status(self):
-                if self.status_code >= 400:
-                    raise requests.HTTPError(f"{self.status_code}")
-            def json(self):
-                return resp.json()
-        return _Resp()
-
-    monkeypatch.setattr(requests, "post", fake_post)
+    _install_fake_requests_post(monkeypatch, tc)
     assert client.clear()["status"] == "ok"
     assert not commands.empty()
 
@@ -460,7 +465,7 @@ def test_acl_uses_process_sid_and_init_falls_back_to_memory_on_failure(tmp_path,
         raise subprocess.CalledProcessError(1332, "icacls.exe", stderr="simulated icacls failure")
 
     target = Path(bridge_token_path())
-    target.unlink()
+    target.unlink(missing_ok=True)
     monkeypatch.setattr(bridge_module, "_set_owner_only_acl", fail_acl)
     with caplog.at_level("WARNING", logger=bridge_module.__name__):
         mem_tok = init_bridge_token()

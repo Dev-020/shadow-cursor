@@ -252,6 +252,9 @@ def test_generation_increments_on_start_and_recycle_and_is_recorded_on_context(t
         assert claude.generation == 2
 
         # Suspending and restarting begins generation 3.
+        # Claude emits `done` on the assistant event before `result` clears
+        # `current`, so wait until the turn finishes before calling suspend().
+        assert wait_until(lambda: not claude.is_busy())
         assert claude.suspend() is True
         ctx4 = TurnContext(prompt="first in gen 3")
         pool.send_prompt(ctx4)

@@ -108,6 +108,22 @@ def _format_cli_error(
         clipped = clipped[: max_chars - 3].rstrip() + "..."
     return clipped
 
+def extract_pi_text_blocks(content: Any) -> List[str]:
+    """Extracts non-empty text chunks from a Pi assistant message's `content` field."""
+    parts: List[str] = []
+    if isinstance(content, str) and content:
+        parts.append(content)
+    elif isinstance(content, list):
+        for block in content:
+            if isinstance(block, dict) and block.get("type") == "text":
+                txt = block.get("text", "")
+                if txt:
+                    parts.append(txt)
+            elif isinstance(block, str) and block:
+                parts.append(block)
+    return parts
+
+
 def log(msg: str):
     print(f"[Shadow Cursor] {msg}", flush=True)
 
@@ -455,13 +471,17 @@ class BaseCliSession:
                 self._emit_error(turn.context, f"Could not send prompt to {self.name}: {e}")
                 self._emit_queue()
                 return
-            turn.started_at = time.time()
-            self.current = turn
-            self._arm_watchdog(turn)
-            self.signals.turn_started.emit(self.name, turn.context)
-            self.signals.status_changed.emit(self.name, "Thinking...")
-            self._emit_queue()
+            self._begin_turn(turn)
             return
+
+    def _begin_turn(self, turn: CliTurn):
+        """Marks `turn` active, arms its watchdog, and notifies listeners."""
+        turn.started_at = time.time()
+        self.current = turn
+        self._arm_watchdog(turn)
+        self.signals.turn_started.emit(self.name, turn.context)
+        self.signals.status_changed.emit(self.name, "Thinking...")
+        self._emit_queue()
 
     def _emit_queue(self):
         self.signals.queue_changed.emit(self.name, len(self.pending))
@@ -790,78 +810,79 @@ class PiSession(BaseCliSession):
     def _handle_event(self, proc: subprocess.Popen, data: Dict[str, Any]):
         event_type = data.get("type")
         if event_type == "response":
-            if data.get("command") == "prompt":
-                if data.get("success") is False:
-                    if data.get("error"):
-                        self._record_result_error(proc, str(data.get("error")))
-                    error = data.get("error") or "Prompt rejected by Pi"
-                    self._complete_turn(proc, None, str(error))
-                elif data.get("success") is True:
-                    self._mark_proc_ready(proc)
+            self._handle_response(proc, data)
         elif event_type in ("agent_start", "turn_start"):
             self._mark_proc_ready(proc)
         elif event_type == "message_update":
-            ev = data.get("assistantMessageEvent") or {}
-            ev_type = ev.get("type")
-            if ev_type == "text_delta" or not ev_type:
-                text = ev.get("delta") or ev.get("text") or ""
-                if text:
-                    self.signals.chunk_received.emit(self.name, text)
-                    turn = self._current_turn_for(proc) or self.current
-                    if turn:
-                        turn.response_chunks.append(text)
-            elif ev_type in ("thinking_delta", "thinking_start", "thinking_end", "text_end"):
-                pass
+            self._handle_message_update(proc, data)
         elif event_type == "message_end":
-            msg = data.get("message") or {}
-            if msg.get("role") == "assistant":
-                turn = self._current_turn_for(proc) or self.current
-                if msg.get("stopReason") == "error":
-                    err = (
-                        msg.get("errorMessage")
-                        or data.get("errorMessage")
-                        or msg.get("error")
-                        or "assistant error"
-                    )
-                    if turn:
-                        turn.error = str(err)
-                    err_msg = msg.get("errorMessage") or data.get("errorMessage") or msg.get("error")
-                    if err_msg:
-                        self._record_result_error(proc, str(err_msg))
-                if turn and not turn.response_chunks:
-                    content = msg.get("content") or []
-                    if isinstance(content, str) and content:
-                        turn.response_chunks.append(content)
-                    elif isinstance(content, list):
-                        for block in content:
-                            if isinstance(block, dict) and block.get("type") == "text":
-                                txt = block.get("text", "")
-                                if txt:
-                                    turn.response_chunks.append(txt)
-                            elif isinstance(block, str) and block:
-                                turn.response_chunks.append(block)
+            self._handle_message_end(proc, data)
         elif event_type == "agent_settled":
-            turn = self._current_turn_for(proc) or self.current
-            recorded_error = turn.error if turn else None
-            if data.get("aborted"):
-                self._complete_turn(proc, None, "Pi execution aborted")
-            elif recorded_error:
-                self._complete_turn(proc, None, recorded_error)
-            else:
-                accumulated = "".join(turn.response_chunks).strip() if turn else ""
-                self._complete_turn(proc, accumulated, None)
+            self._handle_agent_settled(proc, data)
         elif event_type == "result":
-            result = data.get("result") or {}
-            status = result.get("status")
-            response = (result.get("response") or "").strip()
-            if status == "SUCCESS":
-                self._complete_turn(proc, response, None)
-            else:
-                if result.get("error"):
-                    self._record_result_error(proc, str(result.get("error")))
-                reason = result.get("error") or status or "unknown error"
-                log(f"pi: TURN FAILED ({status}): {reason}")
-                self._complete_turn(proc, None, str(reason)[:300])
+            self._handle_result(proc, data)
+
+    def _handle_response(self, proc: subprocess.Popen, data: Dict[str, Any]) -> None:
+        if data.get("command") != "prompt":
+            return
+        if data.get("success") is False:
+            if data.get("error"):
+                self._record_result_error(proc, str(data.get("error")))
+            error = data.get("error") or "Prompt rejected by Pi"
+            self._complete_turn(proc, None, str(error))
+        elif data.get("success") is True:
+            self._mark_proc_ready(proc)
+
+    def _handle_message_update(self, proc: subprocess.Popen, data: Dict[str, Any]) -> None:
+        ev = data.get("assistantMessageEvent") or {}
+        ev_type = ev.get("type")
+        if ev_type == "text_delta" or not ev_type:
+            text = ev.get("delta") or ev.get("text") or ""
+            if text:
+                self.signals.chunk_received.emit(self.name, text)
+                turn = self._current_turn_for(proc) or self.current
+                if turn:
+                    turn.response_chunks.append(text)
+        elif ev_type in ("thinking_delta", "thinking_start", "thinking_end", "text_end"):
+            pass
+
+    def _handle_message_end(self, proc: subprocess.Popen, data: Dict[str, Any]) -> None:
+        msg = data.get("message") or {}
+        if msg.get("role") != "assistant":
+            return
+        turn = self._current_turn_for(proc) or self.current
+        if msg.get("stopReason") == "error":
+            err_msg = msg.get("errorMessage") or data.get("errorMessage") or msg.get("error")
+            if turn:
+                turn.error = str(err_msg or "assistant error")
+            if err_msg:
+                self._record_result_error(proc, str(err_msg))
+        if turn and not turn.response_chunks:
+            turn.response_chunks.extend(extract_pi_text_blocks(msg.get("content") or []))
+
+    def _handle_agent_settled(self, proc: subprocess.Popen, data: Dict[str, Any]) -> None:
+        turn = self._current_turn_for(proc) or self.current
+        recorded_error = turn.error if turn else None
+        if data.get("aborted"):
+            self._complete_turn(proc, None, "Pi execution aborted")
+        elif recorded_error:
+            self._complete_turn(proc, None, recorded_error)
+        else:
+            accumulated = "".join(turn.response_chunks).strip() if turn else ""
+            self._complete_turn(proc, accumulated, None)
+
+    def _handle_result(self, proc: subprocess.Popen, data: Dict[str, Any]) -> None:
+        result = data.get("result") or {}
+        status = result.get("status")
+        response = (result.get("response") or "").strip()
+        if status == "SUCCESS":
+            self._complete_turn(proc, response, None)
+            return
+        if result.get("error"):
+            self._record_result_error(proc, str(result.get("error")))
+        reason = result.get("error") or status or "unknown error"
+        log(f"pi: TURN FAILED ({status}): {reason}")
+        self._complete_turn(proc, None, str(reason)[:300])
 
     def _on_raw_line(self, line: str):
         if "agent_settled" in line:
@@ -1311,12 +1332,7 @@ class HermesSession(BaseCliSession):
                 return
             turn = self.pending.popleft()
             turn.context.generation = self.generation
-            turn.started_at = time.time()
-            self.current = turn
-            self._arm_watchdog(turn)
-            self.signals.turn_started.emit(self.name, turn.context)
-            self.signals.status_changed.emit(self.name, "Thinking...")
-            self._emit_queue()
+            self._begin_turn(turn)
 
         # Build one-shot command
         cmd = self._build_turn_command(turn)

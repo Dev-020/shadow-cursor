@@ -633,19 +633,9 @@ def test_draw_figure_works_from_any_working_folder(tmp_path, monkeypatch):
     assert os.path.isfile(thumb)
 
 
-@pytest.mark.medium
-def test_draw_figure_series_scatter_and_line(tmp_path):
-    """Draws line and scatter series and validates output."""
-    png = str(tmp_path / "series.png")
-    thumb = str(tmp_path / "series.thumb.png")
-    spec = {
-        "x": {"min": 0, "max": 10},
-        "series": [
-            {"points": [[0, 0], [5, 10], [10, 5]], "kind": "line", "label": "line"},
-            {"points": [[1, 2], [3, 6], [7, 8]], "kind": "scatter", "label": "pts"},
-        ],
-    }
-
+def _assert_draw_ok(tmp_path, stem, spec):
+    png = str(tmp_path / f"{stem}.png")
+    thumb = str(tmp_path / f"{stem}.thumb.png")
     res = draw_figure(spec, png, thumb, timeout=DRAW_TIMEOUT)
     assert res["ok"] is True
     with Image.open(png) as im:
@@ -655,11 +645,21 @@ def test_draw_figure_series_scatter_and_line(tmp_path):
 
 
 @pytest.mark.medium
+def test_draw_figure_series_scatter_and_line(tmp_path):
+    """Draws line and scatter series and validates output."""
+    _assert_draw_ok(tmp_path, "series", {
+        "x": {"min": 0, "max": 10},
+        "series": [
+            {"points": [[0, 0], [5, 10], [10, 5]], "kind": "line", "label": "line"},
+            {"points": [[1, 2], [3, 6], [7, 8]], "kind": "scatter", "label": "pts"},
+        ],
+    })
+
+
+@pytest.mark.medium
 def test_draw_figure_bars(tmp_path):
     """Draws bar chart and validates output."""
-    png = str(tmp_path / "bars.png")
-    thumb = str(tmp_path / "bars.thumb.png")
-    spec = {
+    _assert_draw_ok(tmp_path, "bars", {
         "title": "Quarterly Sales",
         "bars": {
             "categories": ["Q1", "Q2", "Q3", "Q4"],
@@ -668,22 +668,13 @@ def test_draw_figure_bars(tmp_path):
                 {"values": [12, 18, 14, 20], "label": "2026"},
             ],
         },
-    }
-
-    res = draw_figure(spec, png, thumb, timeout=DRAW_TIMEOUT)
-    assert res["ok"] is True
-    with Image.open(png) as im:
-        assert im.size == (1200, 750)
-    with Image.open(thumb) as th:
-        assert th.size == (320, 200)
+    })
 
 
 @pytest.mark.medium
 def test_draw_figure_shade_and_annotations(tmp_path):
     """Draws shaded regions, points, and annotations."""
-    png = str(tmp_path / "shade.png")
-    thumb = str(tmp_path / "shade.thumb.png")
-    spec = {
+    _assert_draw_ok(tmp_path, "shade", {
         "x": {"min": 0, "max": 4},
         "functions": [{"expr": "sqrt(x)", "label": r"$\sqrt{x}$"}],
         "shade": [
@@ -695,14 +686,7 @@ def test_draw_figure_shade_and_annotations(tmp_path):
         "annotations": [
             {"x": 2.0, "y": 0.5, "text": "integral"}
         ],
-    }
-
-    res = draw_figure(spec, png, thumb, timeout=DRAW_TIMEOUT)
-    assert res["ok"] is True
-    with Image.open(png) as im:
-        assert im.size == (1200, 750)
-    with Image.open(thumb) as th:
-        assert th.size == (320, 200)
+    })
 
 
 @pytest.mark.medium
@@ -966,4 +950,242 @@ assert 'OPENBLAS_NUM_THREADS' not in os.environ
 """
     res = _run_fresh_python(code, {"OPENBLAS_NUM_THREADS": None})
     assert res.returncode == 0, res.stderr or res.stdout
+
+
+# ---------------------------------------------------------------------------
+# P4a Pin Tests: every check_spec refusal and fault ordering (#143)
+# ---------------------------------------------------------------------------
+
+def _bar_spec(**overrides: Any) -> dict[str, Any]:
+    spec: dict[str, Any] = {
+        "bars": {"categories": ["A", "B"], "groups": [{"values": [1, 2]}]},
+    }
+    spec.update(overrides)
+    return spec
+
+
+def _fn_spec(**overrides: Any) -> dict[str, Any]:
+    spec: dict[str, Any] = {
+        "x": {"min": 0, "max": 10},
+        "functions": [{"expr": "x"}],
+    }
+    spec.update(overrides)
+    return spec
+
+
+_CHECK_SPEC_REFUSALS: list[tuple[str, Any, str, str]] = [
+    # Top-level spec
+    ("spec_not_dict", ["not", "a", "dict"], "spec", "spec must be an object"),
+    ("spec_not_json", {"x": {"min": 0, "max": 1}, "functions": [{"expr": "x"}], "title": object()}, "spec", "spec must be JSON serializable:"),
+    ("spec_too_large", {"x": {"min": 0, "max": 1}, "functions": [{"expr": "x"}], "title": "a" * MAX_SPEC_CHARS}, "spec", f"spec exceeds maximum length of {MAX_SPEC_CHARS} characters"),
+    ("unknown_top_key", _fn_spec(extra=1), "extra", "unknown field 'extra'"),
+    # check_text via title
+    ("title_not_str", _fn_spec(title=123), "title", "must be a string"),
+    ("title_newline", _fn_spec(title="a\nb"), "title", "must be a single line"),
+    ("title_cr", _fn_spec(title="a\rb"), "title", "must be a single line"),
+    ("title_too_long", _fn_spec(title="a" * (MAX_TEXT_CHARS + 1)), "title", f"exceeds maximum length of {MAX_TEXT_CHARS} characters"),
+    ("title_unmatched_dollar", _fn_spec(title="$x"), "title", "unmatched '$' in text"),
+    ("title_total_dollars", _fn_spec(title="$a$" * 21), "title", f"exceeds maximum of {MAX_TOTAL_DOLLARS} '$' characters in all"),
+    ("title_trailing_backslash", _fn_spec(title="abc\\"), "title", "disallowed mathtext command '\\'"),
+    ("title_disallowed_cmd", _fn_spec(title=r"\foo"), "title", "disallowed mathtext command '\\foo'"),
+    # legend & grid
+    ("legend_not_bool", _fn_spec(legend="yes"), "legend", "must be a boolean"),
+    ("grid_not_bool", _fn_spec(grid=1), "grid", "must be a boolean"),
+    # bars
+    ("bars_not_dict", {"bars": []}, "bars", "must be an object"),
+    ("bars_unknown_field", {"bars": {"categories": ["A"], "groups": [{"values": [1]}], "bad": 1}}, "bars", "unknown field 'bad' in 'bars'"),
+    ("bars_missing_categories", {"bars": {"groups": [{"values": [1]}]}}, "bars", "bars requires 'categories' list"),
+    ("bars_categories_not_list", {"bars": {"categories": "A", "groups": [{"values": [1]}]}}, "bars", "bars requires 'categories' list"),
+    ("bars_too_many_categories", {"bars": {"categories": [f"c{i}" for i in range(MAX_BAR_CATEGORIES + 1)], "groups": [{"values": [1] * (MAX_BAR_CATEGORIES + 1)}]}}, "bars", f"exceeds maximum of {MAX_BAR_CATEGORIES} categories"),
+    ("bars_empty_categories", {"bars": {"categories": [], "groups": [{"values": []}]}}, "bars", "categories cannot be empty"),
+    ("bars_category_bool_rejected", {"bars": {"categories": [True], "groups": [{"values": [1]}]}}, "bars", "must be a string"),
+    ("bars_missing_groups", {"bars": {"categories": ["A"]}}, "bars", "bars requires 'groups' list"),
+    ("bars_groups_not_list", {"bars": {"categories": ["A"], "groups": {}}}, "bars", "bars requires 'groups' list"),
+    ("bars_too_many_groups", {"bars": {"categories": ["A"], "groups": [{"values": [1]} for _ in range(MAX_BAR_GROUPS + 1)]}}, "bars", f"exceeds maximum of {MAX_BAR_GROUPS} groups"),
+    ("bars_empty_groups", {"bars": {"categories": ["A"], "groups": []}}, "bars", "groups cannot be empty"),
+    ("bars_group_not_dict", {"bars": {"categories": ["A"], "groups": [1]}}, "bars", "each bar group must be an object"),
+    ("bars_group_unknown_field", {"bars": {"categories": ["A"], "groups": [{"values": [1], "extra": 2}]}}, "bars", "unknown field 'extra' in bar group"),
+    ("bars_group_missing_values", {"bars": {"categories": ["A"], "groups": [{}]}}, "bars", "bar group requires 'values' list"),
+    ("bars_group_values_not_list", {"bars": {"categories": ["A"], "groups": [{"values": 1}]}}, "bars", "bar group requires 'values' list"),
+    ("bars_group_values_length", {"bars": {"categories": ["A", "B"], "groups": [{"values": [1]}]}}, "bars", "values length must match categories length"),
+    ("bars_group_value_bool", {"bars": {"categories": ["A"], "groups": [{"values": [True]}]}}, "bars", "all values must be finite numbers"),
+    ("bars_group_value_nan", {"bars": {"categories": ["A"], "groups": [{"values": [float("nan")]}]}}, "bars", "all values must be finite numbers"),
+    ("bars_group_value_limit", {"bars": {"categories": ["A"], "groups": [{"values": [1e13]}]}}, "bars", "values must satisfy |value| <= 1e+12"),
+    ("bars_group_label_bad", {"bars": {"categories": ["A"], "groups": [{"values": [1], "label": "a\nb"}]}}, "bars", "must be a single line"),
+    ("bars_with_functions", _bar_spec(functions=[{"expr": "x"}]), "bars", "a figure with bars cannot have functions, series, or shade"),
+    ("bars_with_series", _bar_spec(series=[{"points": [[0, 1]]}]), "bars", "a figure with bars cannot have functions, series, or shade"),
+    ("bars_with_shade", _bar_spec(shade=[{"under": "x", "from": 0, "to": 1}]), "bars", "a figure with bars cannot have functions, series, or shade"),
+    # x axis
+    ("x_missing", {"functions": [{"expr": "x"}]}, "x", "'x' is required"),
+    ("x_not_dict", {"x": [0, 1], "functions": [{"expr": "x"}]}, "x", "must be an object"),
+    ("x_unknown_field", {"x": {"min": 0, "max": 1, "bad": 1}, "functions": [{"expr": "x"}]}, "x", "unknown field 'bad' in 'x'"),
+    ("x_missing_max", {"x": {"min": 0}, "functions": [{"expr": "x"}]}, "x", "'x' requires 'min' and 'max'"),
+    ("x_min_not_finite", {"x": {"min": float("inf"), "max": 1}, "functions": [{"expr": "x"}]}, "x", "'min' must be a finite number"),
+    ("x_min_bool", {"x": {"min": False, "max": 1}, "functions": [{"expr": "x"}]}, "x", "'min' must be a finite number"),
+    ("x_max_not_finite", {"x": {"min": 0, "max": "1"}, "functions": [{"expr": "x"}]}, "x", "'max' must be a finite number"),
+    ("x_min_limit", {"x": {"min": -2e12, "max": 1}, "functions": [{"expr": "x"}]}, "x", "limits must satisfy |value| <= 1e+12"),
+    ("x_max_limit", {"x": {"min": 0, "max": 2e12}, "functions": [{"expr": "x"}]}, "x", "limits must satisfy |value| <= 1e+12"),
+    ("x_min_ge_max", {"x": {"min": 2, "max": 2}, "functions": [{"expr": "x"}]}, "x", "min must be less than max"),
+    ("x_log_not_bool", {"x": {"min": 1, "max": 2, "log": 1}, "functions": [{"expr": "x"}]}, "x", "'log' must be a boolean"),
+    ("x_log_min_nonpos", {"x": {"min": 0, "max": 2, "log": True}, "functions": [{"expr": "x"}]}, "x", "log scale requires min > 0"),
+    ("x_label_bad", {"x": {"min": 0, "max": 2, "label": r"\bad"}, "functions": [{"expr": "x"}]}, "x", "disallowed mathtext command '\\bad'"),
+    # y axis
+    ("y_not_dict", _fn_spec(y=[]), "y", "must be an object"),
+    ("y_unknown_field", _fn_spec(y={"extra": 1}), "y", "unknown field 'extra' in 'y'"),
+    ("y_min_not_finite", _fn_spec(y={"min": float("nan")}), "y", "'min' must be a finite number"),
+    ("y_min_limit", _fn_spec(y={"min": -2e12}), "y", "limits must satisfy |value| <= 1e+12"),
+    ("y_max_not_finite", _fn_spec(y={"max": "high"}), "y", "'max' must be a finite number"),
+    ("y_max_limit", _fn_spec(y={"max": 2e12}), "y", "limits must satisfy |value| <= 1e+12"),
+    ("y_min_ge_max", _fn_spec(y={"min": 5, "max": 5}), "y", "min must be less than max"),
+    ("y_log_not_bool", _fn_spec(y={"log": "true"}), "y", "'log' must be a boolean"),
+    ("y_log_min_nonpos", _fn_spec(y={"min": 0, "max": 5, "log": True}), "y", "log scale requires min > 0"),
+    ("y_label_bad", _fn_spec(y={"label": "$y"}), "y", "unmatched '$' in text"),
+    # functions
+    ("functions_not_list", {"x": {"min": 0, "max": 10}, "functions": {}}, "functions", "must be a list"),
+    ("functions_too_many", {"x": {"min": 0, "max": 10}, "functions": [{"expr": "x"} for _ in range(MAX_FUNCTIONS + 1)]}, "functions", f"at most {MAX_FUNCTIONS} functions allowed"),
+    ("function_not_dict", {"x": {"min": 0, "max": 10}, "functions": ["x"]}, "functions", "each function must be an object"),
+    ("function_unknown_field", {"x": {"min": 0, "max": 10}, "functions": [{"expr": "x", "color": "red"}]}, "functions", "unknown field 'color' in function"),
+    ("function_missing_expr", {"x": {"min": 0, "max": 10}, "functions": [{}]}, "functions", "function requires 'expr' string"),
+    ("function_expr_not_str", {"x": {"min": 0, "max": 10}, "functions": [{"expr": 5}]}, "functions", "function requires 'expr' string"),
+    ("function_expr_invalid", {"x": {"min": 0, "max": 10}, "functions": [{"expr": "import os"}]}, "expr", "syntax error in expression:"),
+    ("function_label_bad", {"x": {"min": 0, "max": 10}, "functions": [{"expr": "x", "label": "a\nb"}]}, "functions", "must be a single line"),
+    ("function_style_bad", {"x": {"min": 0, "max": 10}, "functions": [{"expr": "x", "style": "wavy"}]}, "functions", "style must be one of: solid, dashed, dotted"),
+    ("function_from_not_finite", {"x": {"min": 0, "max": 10}, "functions": [{"expr": "x", "from": "0"}]}, "functions", "'from' must be a finite number"),
+    ("function_from_limit", {"x": {"min": 0, "max": 10}, "functions": [{"expr": "x", "from": -2e12}]}, "functions", "'from' must satisfy |value| <= 1e+12"),
+    ("function_to_not_finite", {"x": {"min": 0, "max": 10}, "functions": [{"expr": "x", "to": float("inf")}]}, "functions", "'to' must be a finite number"),
+    ("function_to_limit", {"x": {"min": 0, "max": 10}, "functions": [{"expr": "x", "to": 2e12}]}, "functions", "'to' must satisfy |value| <= 1e+12"),
+    ("function_from_ge_to", {"x": {"min": 0, "max": 10}, "functions": [{"expr": "x", "from": 5, "to": 5}]}, "functions", "'from' must be less than 'to'"),
+    ("function_log_from_nonpos", {"x": {"min": 1, "max": 10, "log": True}, "functions": [{"expr": "x", "from": 0, "to": 5}]}, "functions", "log scale requires 'from' and 'to' > 0"),
+    # series
+    ("series_not_list", {"x": {"min": 0, "max": 10}, "series": {}}, "series", "must be a list"),
+    ("series_too_many", {"x": {"min": 0, "max": 10}, "series": [{"points": [[0, 0]]} for _ in range(MAX_SERIES + 1)]}, "series", f"at most {MAX_SERIES} series allowed"),
+    ("series_item_not_dict", {"x": {"min": 0, "max": 10}, "series": [[]]}, "series", "each series must be an object"),
+    ("series_unknown_field", {"x": {"min": 0, "max": 10}, "series": [{"points": [[0, 0]], "style": "solid"}]}, "series", "unknown field 'style' in series"),
+    ("series_missing_points", {"x": {"min": 0, "max": 10}, "series": [{}]}, "series", "series requires 'points' list"),
+    ("series_points_empty", {"x": {"min": 0, "max": 10}, "series": [{"points": []}]}, "series", "points list cannot be empty"),
+    ("series_too_many_points", {"x": {"min": 0, "max": 10}, "series": [{"points": [[i, i] for i in range(MAX_POINTS_PER_SERIES + 1)]}]}, "series", f"at most {MAX_POINTS_PER_SERIES} points per series allowed"),
+    ("series_too_many_total_points", {"x": {"min": 0, "max": 10}, "series": [{"points": [[i, i] for i in range(1700)]} for _ in range(6)]}, "series", f"at most {MAX_TOTAL_POINTS} points in all allowed"),
+    ("series_point_bad_shape", {"x": {"min": 0, "max": 10}, "series": [{"points": [[1, 2, 3]]}]}, "series", "each point must be [x, y]"),
+    ("series_point_x_nonfinite", {"x": {"min": 0, "max": 10}, "series": [{"points": [[True, 1]]}]}, "series", "all points must be finite numbers"),
+    ("series_point_y_nonfinite", {"x": {"min": 0, "max": 10}, "series": [{"points": [[1, float("nan")]]}]}, "series", "all points must be finite numbers"),
+    ("series_point_limit", {"x": {"min": 0, "max": 10}, "series": [{"points": [[1, 2e12]]}]}, "series", "point coordinates must satisfy |value| <= 1e+12"),
+    ("series_label_bad", {"x": {"min": 0, "max": 10}, "series": [{"points": [[0, 0]], "label": "a\nb"}]}, "series", "must be a single line"),
+    ("series_kind_bad", {"x": {"min": 0, "max": 10}, "series": [{"points": [[0, 0]], "kind": "bar"}]}, "series", "kind must be 'line' or 'scatter'"),
+    # shade
+    ("shade_not_list", {"x": {"min": 0, "max": 10}, "shade": {}}, "shade", "must be a list"),
+    ("shade_too_many", {"x": {"min": 0, "max": 10}, "shade": [{"under": "x", "from": 0, "to": 1} for _ in range(MAX_SHADE + 1)]}, "shade", f"at most {MAX_SHADE} shade regions allowed"),
+    ("shade_item_not_dict", {"x": {"min": 0, "max": 10}, "shade": ["bad"]}, "shade", "each shade region must be an object"),
+    ("shade_unknown_field", {"x": {"min": 0, "max": 10}, "shade": [{"under": "x", "from": 0, "to": 1, "alpha": 0.5}]}, "shade", "unknown field 'alpha' in shade"),
+    ("shade_both_under_between", {"x": {"min": 0, "max": 10}, "shade": [{"under": "x", "between": ["x", "0"], "from": 0, "to": 1}]}, "shade", "shade requires exactly one of 'under' or 'between'"),
+    ("shade_neither_under_between", {"x": {"min": 0, "max": 10}, "shade": [{"from": 0, "to": 1}]}, "shade", "shade requires exactly one of 'under' or 'between'"),
+    ("shade_missing_from_to", {"x": {"min": 0, "max": 10}, "shade": [{"under": "x", "from": 0}]}, "shade", "shade requires 'from' and 'to'"),
+    ("shade_from_nonfinite", {"x": {"min": 0, "max": 10}, "shade": [{"under": "x", "from": "0", "to": 1}]}, "shade", "'from' must be a finite number"),
+    ("shade_to_nonfinite", {"x": {"min": 0, "max": 10}, "shade": [{"under": "x", "from": 0, "to": float("inf")}]}, "shade", "'to' must be a finite number"),
+    ("shade_limit", {"x": {"min": 0, "max": 10}, "shade": [{"under": "x", "from": -2e12, "to": 1}]}, "shade", "limits must satisfy |value| <= 1e+12"),
+    ("shade_from_ge_to", {"x": {"min": 0, "max": 10}, "shade": [{"under": "x", "from": 2, "to": 2}]}, "shade", "'from' must be less than 'to'"),
+    ("shade_log_nonpos", {"x": {"min": 1, "max": 10, "log": True}, "shade": [{"under": "x", "from": 0, "to": 2}]}, "shade", "log scale requires 'from' and 'to' > 0"),
+    ("shade_label_bad", {"x": {"min": 0, "max": 10}, "shade": [{"under": "x", "from": 0, "to": 1, "label": "a\nb"}]}, "shade", "must be a single line"),
+    ("shade_under_not_str", {"x": {"min": 0, "max": 10}, "shade": [{"under": 1, "from": 0, "to": 1}]}, "shade", "'under' must be an expression string"),
+    ("shade_between_bad_shape", {"x": {"min": 0, "max": 10}, "shade": [{"between": ["x"], "from": 0, "to": 1}]}, "shade", "'between' must be a list of two expression strings"),
+    ("shade_between_non_str", {"x": {"min": 0, "max": 10}, "shade": [{"between": ["x", 2], "from": 0, "to": 1}]}, "shade", "'between' expressions must be strings"),
+    # points
+    ("points_not_list", {"x": {"min": 0, "max": 10}, "points": {}}, "points", "must be a list"),
+    ("points_too_many", {"x": {"min": 0, "max": 10}, "points": [{"x": i, "y": i} for i in range(MAX_MARKED_POINTS + 1)]}, "points", f"at most {MAX_MARKED_POINTS} points allowed"),
+    ("points_item_not_dict", {"x": {"min": 0, "max": 10}, "points": [[1, 2]]}, "points", "each point must be an object"),
+    ("points_unknown_field", {"x": {"min": 0, "max": 10}, "points": [{"x": 1, "y": 2, "z": 3}]}, "points", "unknown field 'z' in point"),
+    ("points_missing_xy", {"x": {"min": 0, "max": 10}, "points": [{"x": 1}]}, "points", "point requires 'x' and 'y'"),
+    ("points_x_nonfinite", {"x": {"min": 0, "max": 10}, "points": [{"x": "1", "y": 2}]}, "points", "'x' must be a finite number"),
+    ("points_y_nonfinite", {"x": {"min": 0, "max": 10}, "points": [{"x": 1, "y": False}]}, "points", "'y' must be a finite number"),
+    ("points_limit", {"x": {"min": 0, "max": 10}, "points": [{"x": 1, "y": 2e12}]}, "points", "coordinates must satisfy |value| <= 1e+12"),
+    ("points_label_bad", {"x": {"min": 0, "max": 10}, "points": [{"x": 1, "y": 2, "label": "a\nb"}]}, "points", "must be a single line"),
+    # annotations
+    ("annotations_not_list", {"x": {"min": 0, "max": 10}, "annotations": {}}, "annotations", "must be a list"),
+    ("annotations_too_many", {"x": {"min": 0, "max": 10}, "annotations": [{"x": i, "y": i, "text": "t"} for i in range(MAX_ANNOTATIONS + 1)]}, "annotations", f"at most {MAX_ANNOTATIONS} annotations allowed"),
+    ("annotations_item_not_dict", {"x": {"min": 0, "max": 10}, "annotations": ["hi"]}, "annotations", "each annotation must be an object"),
+    ("annotations_unknown_field", {"x": {"min": 0, "max": 10}, "annotations": [{"x": 1, "y": 2, "text": "t", "arrow": True}]}, "annotations", "unknown field 'arrow' in annotation"),
+    ("annotations_missing_field", {"x": {"min": 0, "max": 10}, "annotations": [{"x": 1, "y": 2}]}, "annotations", "annotation requires 'x', 'y', and 'text'"),
+    ("annotations_x_nonfinite", {"x": {"min": 0, "max": 10}, "annotations": [{"x": float("nan"), "y": 2, "text": "t"}]}, "annotations", "'x' must be a finite number"),
+    ("annotations_y_nonfinite", {"x": {"min": 0, "max": 10}, "annotations": [{"x": 1, "y": "2", "text": "t"}]}, "annotations", "'y' must be a finite number"),
+    ("annotations_limit", {"x": {"min": 0, "max": 10}, "annotations": [{"x": 2e12, "y": 2, "text": "t"}]}, "annotations", "coordinates must satisfy |value| <= 1e+12"),
+    ("annotations_text_bad", {"x": {"min": 0, "max": 10}, "annotations": [{"x": 1, "y": 2, "text": r"\nope"}]}, "annotations", "disallowed mathtext command '\\nope'"),
+    # Empty visual content
+    ("empty_figure", {"x": {"min": 0, "max": 10}}, "spec", "figure must contain at least one of functions, series, bars, shade, points, or annotations"),
+]
+
+
+@pytest.mark.parametrize("case_id,spec,expected_field,expected_reason", _CHECK_SPEC_REFUSALS, ids=[c[0] for c in _CHECK_SPEC_REFUSALS])
+def test_check_spec_refusal_table(case_id: str, spec: Any, expected_field: str, expected_reason: str):
+    """Pins every reachable refusal in check_spec with exact field and reason."""
+    with pytest.raises(FigureRefusal) as exc_info:
+        check_spec(spec)
+    assert exc_info.value.field == expected_field
+    if expected_reason.endswith(":"):
+        assert exc_info.value.reason.startswith(expected_reason)
+    else:
+        assert exc_info.value.reason == expected_reason
+
+
+_CHECK_SPEC_ORDER_CASES: list[tuple[str, dict[str, Any], str, str]] = [
+    ("oversize_before_unknown_key", {"bogus": 1, "title": "a" * MAX_SPEC_CHARS}, "spec", f"spec exceeds maximum length of {MAX_SPEC_CHARS} characters"),
+    ("unknown_key_before_title", {"bogus": 1, "title": "a\nb"}, "bogus", "unknown field 'bogus'"),
+    ("title_before_legend", _fn_spec(title="a\nb", legend="no"), "title", "must be a single line"),
+    ("legend_before_grid", _fn_spec(legend="no", grid="no"), "legend", "must be a boolean"),
+    ("grid_before_bars", _bar_spec(grid="no", functions=[{"expr": "x"}]), "grid", "must be a boolean"),
+    ("bars_before_missing_x", {"bars": "bad"}, "bars", "must be an object"),
+    ("bars_bad_values_before_exclusion", _bar_spec(bars={"categories": ["A"], "groups": [{"values": [1, 2]}]}, functions=[{"expr": "x"}]), "bars", "values length must match categories length"),
+    ("bars_exclusion_before_bad_x", _bar_spec(x="bad", functions=[{"expr": "x"}]), "bars", "a figure with bars cannot have functions, series, or shade"),
+    ("x_before_y", {"x": "bad", "y": "bad", "functions": [{"expr": "x"}]}, "x", "must be an object"),
+    ("x_unknown_before_missing_minmax", {"x": {"extra": 1}, "functions": [{"expr": "x"}]}, "x", "unknown field 'extra' in 'x'"),
+    ("x_min_before_max", {"x": {"min": "a", "max": "b"}, "functions": [{"expr": "x"}]}, "x", "'min' must be a finite number"),
+    ("x_limit_before_order", {"x": {"min": 2e12, "max": 1}, "functions": [{"expr": "x"}]}, "x", "limits must satisfy |value| <= 1e+12"),
+    ("x_order_before_log_bool", {"x": {"min": 5, "max": 1, "log": "no"}, "functions": [{"expr": "x"}]}, "x", "min must be less than max"),
+    ("x_log_before_label", {"x": {"min": 0, "max": 1, "log": True, "label": "a\nb"}, "functions": [{"expr": "x"}]}, "x", "log scale requires min > 0"),
+    ("y_before_functions", {"x": {"min": 0, "max": 1}, "y": "bad", "functions": "bad"}, "y", "must be an object"),
+    ("functions_before_series", {"x": {"min": 0, "max": 1}, "functions": "bad", "series": "bad"}, "functions", "must be a list"),
+    ("series_before_shade", {"x": {"min": 0, "max": 1}, "series": "bad", "shade": "bad"}, "series", "must be a list"),
+    ("shade_before_points", {"x": {"min": 0, "max": 1}, "shade": "bad", "points": "bad"}, "shade", "must be a list"),
+    ("points_before_annotations", {"x": {"min": 0, "max": 1}, "points": "bad", "annotations": "bad"}, "points", "must be a list"),
+    ("annotations_before_empty", {"x": {"min": 0, "max": 1}, "annotations": "bad"}, "annotations", "must be a list"),
+    ("trailing_backslash_before_cmd_regex", _fn_spec(title=r"\badcmd" + "\\"), "title", "disallowed mathtext command '\\'"),
+    ("unmatched_dollar_before_total_cap", _fn_spec(title="$" * 41), "title", "unmatched '$' in text"),
+    ("fn_order_before_log_to_nonpos", {"x": {"min": 1, "max": 10, "log": True}, "functions": [{"expr": "x", "to": 0}]}, "functions", "'from' must be less than 'to'"),
+    ("fn_log_from_before_to_nonpos", {"x": {"min": 1, "max": 10, "log": True}, "functions": [{"expr": "x", "from": -2, "to": -1}]}, "functions", "log scale requires 'from' and 'to' > 0"),
+    ("fn_label_before_style", {"x": {"min": 0, "max": 10}, "functions": [{"expr": "x", "label": "a\nb", "style": "bad"}]}, "functions", "must be a single line"),
+    ("shade_mode_before_from_to", {"x": {"min": 0, "max": 10}, "shade": [{}]}, "shade", "shade requires exactly one of 'under' or 'between'"),
+    ("shade_from_to_before_bad_under", {"x": {"min": 0, "max": 10}, "shade": [{"under": 1, "from": 5, "to": 2}]}, "shade", "'from' must be less than 'to'"),
+    ("total_dollars_accumulates_across_sections", {
+        "title": "$a$" * 4,        # 8
+        "x": {"min": 0, "max": 10, "label": "$b$" * 4},  # 16
+        "y": {"label": "$c$" * 4},  # 24
+        "functions": [{"expr": "x", "label": "$d$" * 4}],  # 32
+        "series": [{"points": [[0, 0]], "label": "$e$" * 4}],  # 40
+        "annotations": [{"x": 0, "y": 0, "text": "$f$"}],  # 42 -> tips on annotations
+    }, "annotations", f"exceeds maximum of {MAX_TOTAL_DOLLARS} '$' characters in all"),
+]
+
+
+@pytest.mark.parametrize("case_id,spec,expected_field,expected_reason", _CHECK_SPEC_ORDER_CASES, ids=[c[0] for c in _CHECK_SPEC_ORDER_CASES])
+def test_check_spec_two_fault_ordering(case_id: str, spec: dict[str, Any], expected_field: str, expected_reason: str):
+    """Pins which check wins when a spec carries two faults."""
+    with pytest.raises(FigureRefusal) as exc_info:
+        check_spec(spec)
+    assert exc_info.value.field == expected_field
+    assert exc_info.value.reason == expected_reason
+
+
+def test_check_spec_pins_existing_permissive_quirks():
+    """Pins subtle accepted cases so refactoring does not alter them."""
+    # Empty lists for functions/series/shade are falsy, so bars accepts them
+    checked_bars = check_spec(_bar_spec(bars={"categories": [1, 2.5], "groups": [{"values": [3, 4], "label": "G"}]}, functions=[], series=[], shade=[]))
+    assert checked_bars.bars is not None
+    assert checked_bars.bars.categories == ["1", "2.5"]
+    # y log scale without min allows negative max
+    checked_y = check_spec(_fn_spec(y={"max": -1, "log": True}))
+    assert checked_y.y.log is True
+    assert checked_y.y.max == -1.0
+    # Valid shade between
+    checked_shade = check_spec({"x": {"min": 0, "max": 2}, "shade": [{"between": ["x", "2*x"], "from": 0, "to": 2, "label": "band"}]})
+    assert len(checked_shade.shade) == 1
+    assert checked_shade.shade[0].between is not None
+
 

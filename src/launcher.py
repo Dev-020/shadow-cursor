@@ -55,6 +55,7 @@ def _read_pyvenv_home(cfg_path: str) -> Optional[str]:
                 if separator and key.strip().lower() == "home":
                     return value.strip()
     except OSError:
+        # Runs before the app starts; missing or unreadable pyvenv.cfg falls back to None.
         pass
     return None
 

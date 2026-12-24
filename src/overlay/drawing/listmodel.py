@@ -253,6 +253,7 @@ class DrawingListModel(QAbstractListModel):
             try:
                 self._math_images.ready.connect(self._on_math_ready)
             except (AttributeError, RuntimeError):
+                # Best-effort signal wiring; a stub or torn-down math_images may reject connect.
                 pass
 
     @pyqtSlot(object)
@@ -287,138 +288,155 @@ class DrawingListModel(QAbstractListModel):
             return 0
         return len(self._items)
 
+    def _geometry_data(self, drawing: Drawing, _slot: int) -> Dict[str, Any]:
+        geometry = dict(drawing.geometry)
+        heads: List[List[List[float]]] = []
+        if drawing.kind == KIND_LINE:
+            heads = _line_heads(geometry)
+            geometry["heads_points"] = heads
+            shaft = _line_shaft_svg(geometry)
+            if shaft is not None:
+                geometry["shaft_svg"] = shaft
+        if drawing.kind in STROKE_KINDS:
+            geometry["bounds"] = _stroke_bounds(drawing.kind, geometry, heads)
+        return geometry
+
+    def _props_data(self, drawing: Drawing, _slot: int) -> Dict[str, Any]:
+        props = dict(drawing.props)
+        if drawing.kind in STROKE_KINDS:
+            # a colour QML can't read is left out, so Stroke.qml draws its default
+            colour = props.get("color")
+            if not (isinstance(colour, str) and colour.strip() and QColor.isValidColorName(colour.strip())):
+                props["color"] = ""
+        return props
+
+    @staticmethod
+    def _effect_entry(eff: Any) -> Optional[Dict[str, Any]]:
+        params = dict(eff.params)
+        if eff.kind == "glow":
+            if "colour" in params:
+                col = params["colour"]
+                if col is not None:
+                    col_str = str(col).strip()
+                    if not (col_str and QColor.isValidColorName(col_str)):
+                        del params["colour"]
+                    else:
+                        params["colour"] = col_str
+                else:
+                    del params["colour"]
+            return {"type": eff.kind, **params}
+        if eff.kind == "colour_to":
+            col = params.get("colour")
+            if not (isinstance(col, str) and QColor.isValidColorName(col)):
+                return None
+            return {"type": eff.kind, **params}
+        return {"type": eff.kind, **params}
+
+    def _effects_data(self, drawing: Drawing, _slot: int) -> List[Dict[str, Any]]:
+        out_effects = []
+        for eff in getattr(drawing, "effects", ()):
+            entry = self._effect_entry(eff)
+            if entry is not None:
+                out_effects.append(entry)
+        return out_effects
+
+    def _segments_style(self, drawing: Drawing, props: Any) -> Tuple[float, str]:
+        if drawing.kind == KIND_TEXT:
+            text_px = float(getattr(self._limits, "text_note_font_px", 15.0))
+            font_pt = text_px_to_font_pt(text_px)
+            colour = props.get("color") if hasattr(props, "get") else None
+            if not colour or not isinstance(colour, str):
+                colour = getattr(self._limits, "text_note_color", COLOR_DRAWING_TEXT.upper())
+            return font_pt, colour
+        caption_px = float(getattr(self._limits, "caption_font_px", FONT_SIZE_3XL))
+        return text_px_to_font_pt(caption_px), COLOR_DRAWING_TEXT.upper()
+
+    def _math_segment(self, drawing: Drawing, seg: Any, font_pt: float, colour: str) -> Dict[str, Any]:
+        url_str = ""
+        w = 0.0
+        h = 0.0
+        if self._math_images is not None:
+            url = self._math_images.request(
+                owner_id=drawing.id,
+                source=seg.source,
+                display=seg.display,
+                font_px=font_pt,
+                colour=colour,
+                dpr=self._dpr,
+            )
+            if url:
+                url_str = url
+                img = self._math_images.get_image_by_url(url)
+                if img is not None and not img.isNull():
+                    w = float(img.width() / self._dpr)
+                    h = float(img.height() / self._dpr)
+        raw_src = getattr(seg, "raw", None) or (f"$${seg.source}$$" if seg.display else f"${seg.source}$")
+        return {
+            "kind": "math",
+            "source": seg.source,
+            "display": bool(seg.display),
+            "raw": raw_src,
+            "url": url_str,
+            "width": float(w),
+            "height": float(h),
+        }
+
+    def _segments_data(self, drawing: Drawing, _slot: int) -> List[Dict[str, Any]]:
+        if drawing.kind not in (KIND_TEXT, KIND_CAPTION):
+            return []
+        props = getattr(drawing, "props", {})
+        text = props.get("text", "") if hasattr(props, "get") else ""
+        max_formulas = getattr(self._limits, "max_formulas_per_note", 8)
+        raw_segments = split_segments(text, max_formulas=max_formulas)
+        font_pt, colour = self._segments_style(drawing, props)
+        out = []
+        for seg in raw_segments:
+            if seg.kind == "text":
+                out.append({"kind": "text", "text": seg.text})
+            elif seg.kind == "math":
+                out.append(self._math_segment(drawing, seg, font_pt, colour))
+        return out
+
+    def _image_url_data(self, drawing: Drawing, _slot: int) -> str:
+        if drawing.kind != KIND_IMAGE:
+            return ""
+        props = getattr(drawing, "props", {})
+        img_id = props.get("image_id", "") if hasattr(props, "get") else ""
+        if not img_id:
+            return ""
+        if self._figures is not None:
+            img = self._figures.get(img_id)
+            if img is not None and not img.isNull():
+                self._figures.pin(drawing.id, img_id)
+                return f"image://figure/{img_id}"
+        if img_id not in self._logged_missing_figures:
+            self._logged_missing_figures.add(img_id)
+            logger.warning("drawing %s references unregistered figure id %s", drawing.id, img_id)
+        return ""
+
+    _ROLE_HANDLERS = {
+        ROLE_DRAWING_ID: lambda self, drawing, _slot: drawing.id,
+        ROLE_KIND: lambda self, drawing, _slot: drawing.kind,
+        ROLE_OWNER: lambda self, drawing, _slot: drawing.owner.value if hasattr(drawing.owner, "value") else str(drawing.owner),
+        ROLE_GEOMETRY: _geometry_data,
+        ROLE_PROPS: _props_data,
+        ROLE_Z: lambda self, drawing, _slot: drawing.z,
+        ROLE_DRAWING_STATE: lambda self, drawing, _slot: getattr(drawing, "state", "shown"),
+        ROLE_SLOT: lambda self, _drawing, slot: slot,
+        ROLE_EFFECTS: _effects_data,
+        ROLE_ANIMATE: lambda self, drawing, _slot: bool(getattr(drawing, "animate", False)),
+        ROLE_SEGMENTS: _segments_data,
+        ROLE_IMAGE_URL: _image_url_data,
+    }
+
     def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
         if not index.isValid() or not (0 <= index.row() < len(self._items)):
             return None
+        handler = self._ROLE_HANDLERS.get(role)
+        if handler is None:
+            return None
         drawing, slot = self._items[index.row()]
-        if role == ROLE_DRAWING_ID:
-            return drawing.id
-        elif role == ROLE_KIND:
-            return drawing.kind
-        elif role == ROLE_OWNER:
-            return drawing.owner.value if hasattr(drawing.owner, "value") else str(drawing.owner)
-        elif role == ROLE_GEOMETRY:
-            geometry = dict(drawing.geometry)
-            heads: List[List[List[float]]] = []
-            if drawing.kind == KIND_LINE:
-                heads = _line_heads(geometry)
-                geometry["heads_points"] = heads
-                shaft = _line_shaft_svg(geometry)
-                if shaft is not None:
-                    geometry["shaft_svg"] = shaft
-            if drawing.kind in STROKE_KINDS:
-                geometry["bounds"] = _stroke_bounds(drawing.kind, geometry, heads)
-            return geometry
-        elif role == ROLE_PROPS:
-            props = dict(drawing.props)
-            if drawing.kind in STROKE_KINDS:
-                # a colour QML can't read is left out, so Stroke.qml draws its default
-                colour = props.get("color")
-                if not (isinstance(colour, str) and colour.strip() and QColor.isValidColorName(colour.strip())):
-                    props["color"] = ""
-            return props
-        elif role == ROLE_Z:
-            return drawing.z
-        elif role == ROLE_DRAWING_STATE:
-            return getattr(drawing, "state", "shown")
-        elif role == ROLE_SLOT:
-            return slot
-        elif role == ROLE_EFFECTS:
-            out_effects = []
-            for eff in getattr(drawing, "effects", ()):
-                params = dict(eff.params)
-                if eff.kind == "glow":
-                    if "colour" in params:
-                        col = params["colour"]
-                        if col is not None:
-                            col_str = str(col).strip()
-                            if not (col_str and QColor.isValidColorName(col_str)):
-                                del params["colour"]
-                            else:
-                                params["colour"] = col_str
-                        else:
-                            del params["colour"]
-                    out_effects.append({"type": eff.kind, **params})
-                elif eff.kind == "colour_to":
-                    col = params.get("colour")
-                    if not (isinstance(col, str) and QColor.isValidColorName(col)):
-                        continue
-                    out_effects.append({"type": eff.kind, **params})
-                else:
-                    out_effects.append({"type": eff.kind, **params})
-            return out_effects
-        elif role == ROLE_ANIMATE:
-            return bool(getattr(drawing, "animate", False))
-        elif role == ROLE_SEGMENTS:
-            if drawing.kind not in (KIND_TEXT, KIND_CAPTION):
-                return []
-            props = getattr(drawing, "props", {})
-            text = props.get("text", "") if hasattr(props, "get") else ""
-            max_formulas = getattr(self._limits, "max_formulas_per_note", 8)
-            raw_segments = split_segments(text, max_formulas=max_formulas)
-
-            if drawing.kind == KIND_TEXT:
-                text_px = float(getattr(self._limits, "text_note_font_px", 15.0))
-                font_pt = text_px_to_font_pt(text_px)
-                colour = props.get("color") if hasattr(props, "get") else None
-                if not colour or not isinstance(colour, str):
-                    colour = getattr(self._limits, "text_note_color", COLOR_DRAWING_TEXT.upper())
-            else:  # KIND_CAPTION
-                caption_px = float(getattr(self._limits, "caption_font_px", FONT_SIZE_3XL))
-                font_pt = text_px_to_font_pt(caption_px)
-                colour = COLOR_DRAWING_TEXT.upper()
-
-            out = []
-            for seg in raw_segments:
-                if seg.kind == "text":
-                    out.append({"kind": "text", "text": seg.text})
-                elif seg.kind == "math":
-                    url_str = ""
-                    w = 0.0
-                    h = 0.0
-                    if self._math_images is not None:
-                        url = self._math_images.request(
-                            owner_id=drawing.id,
-                            source=seg.source,
-                            display=seg.display,
-                            font_px=font_pt,
-                            colour=colour,
-                            dpr=self._dpr,
-                        )
-                        if url:
-                            url_str = url
-                            img = self._math_images.get_image_by_url(url)
-                            if img is not None and not img.isNull():
-                                w = float(img.width() / self._dpr)
-                                h = float(img.height() / self._dpr)
-                    raw_src = getattr(seg, "raw", None) or (f"$${seg.source}$$" if seg.display else f"${seg.source}$")
-                    out.append({
-                        "kind": "math",
-                        "source": seg.source,
-                        "display": bool(seg.display),
-                        "raw": raw_src,
-                        "url": url_str,
-                        "width": float(w),
-                        "height": float(h),
-                    })
-            return out
-        elif role == ROLE_IMAGE_URL:
-            if drawing.kind != KIND_IMAGE:
-                return ""
-            props = getattr(drawing, "props", {})
-            img_id = props.get("image_id", "") if hasattr(props, "get") else ""
-            if not img_id:
-                return ""
-            if self._figures is not None:
-                img = self._figures.get(img_id)
-                if img is not None and not img.isNull():
-                    self._figures.pin(drawing.id, img_id)
-                    return f"image://figure/{img_id}"
-            if img_id not in self._logged_missing_figures:
-                self._logged_missing_figures.add(img_id)
-                logger.warning("drawing %s references unregistered figure id %s", drawing.id, img_id)
-            return ""
-        return None
+        return handler(self, drawing, slot)
 
     def sync(self, store: DrawingStore) -> None:
         """
@@ -462,29 +480,7 @@ class DrawingListModel(QAbstractListModel):
         # 2. Insertions and updates to match target exactly
         for target_idx, (target_drawing, target_slot) in enumerate(target):
             if target_idx < len(self._items) and self._items[target_idx][0].id == target_drawing.id:
-                # Matching row at same position: check for changes
-                old_drawing, old_slot = self._items[target_idx]
-                changed = (
-                    old_slot != target_slot
-                    or old_drawing.props != target_drawing.props
-                    or old_drawing.geometry != target_drawing.geometry
-                    or getattr(old_drawing, "state", "shown") != getattr(target_drawing, "state", "shown")
-                    or getattr(old_drawing, "animate", False) != getattr(target_drawing, "animate", False)
-                    or getattr(old_drawing, "effects", ()) != getattr(target_drawing, "effects", ())
-                )
-                if changed:
-                    if old_drawing.props != target_drawing.props:
-                        if self._math_images is not None:
-                            self._math_images.release(target_drawing.id)
-                        if self._figures is not None:
-                            self._figures.release(target_drawing.id)
-                            if target_drawing.kind == KIND_IMAGE:
-                                fig_id = target_drawing.props.get("image_id")
-                                if fig_id:
-                                    self._figures.pin(target_drawing.id, fig_id)
-                    self._items[target_idx] = (target_drawing, target_slot)
-                    idx = self.index(target_idx, 0)
-                    self.dataChanged.emit(idx, idx, [ROLE_SLOT, ROLE_PROPS, ROLE_GEOMETRY, ROLE_DRAWING_STATE, ROLE_EFFECTS, ROLE_ANIMATE, ROLE_SEGMENTS, ROLE_IMAGE_URL])
+                self._update_row_if_changed(target_idx, target_drawing, target_slot)
             else:
                 # Target row is not at target_idx
                 existing_idx = None
@@ -499,29 +495,7 @@ class DrawingListModel(QAbstractListModel):
                     item = self._items.pop(existing_idx)
                     self._items.insert(target_idx, item)
                     self.endMoveRows()
-
-                    old_drawing, old_slot = self._items[target_idx]
-                    changed = (
-                        old_slot != target_slot
-                        or old_drawing.props != target_drawing.props
-                        or old_drawing.geometry != target_drawing.geometry
-                        or getattr(old_drawing, "state", "shown") != getattr(target_drawing, "state", "shown")
-                        or getattr(old_drawing, "animate", False) != getattr(target_drawing, "animate", False)
-                        or getattr(old_drawing, "effects", ()) != getattr(target_drawing, "effects", ())
-                    )
-                    if changed:
-                        if old_drawing.props != target_drawing.props:
-                            if self._math_images is not None:
-                                self._math_images.release(target_drawing.id)
-                            if self._figures is not None:
-                                self._figures.release(target_drawing.id)
-                                if target_drawing.kind == KIND_IMAGE:
-                                    fig_id = target_drawing.props.get("image_id")
-                                    if fig_id:
-                                        self._figures.pin(target_drawing.id, fig_id)
-                        self._items[target_idx] = (target_drawing, target_slot)
-                        idx = self.index(target_idx, 0)
-                        self.dataChanged.emit(idx, idx, [ROLE_SLOT, ROLE_PROPS, ROLE_GEOMETRY, ROLE_DRAWING_STATE, ROLE_EFFECTS, ROLE_ANIMATE, ROLE_SEGMENTS, ROLE_IMAGE_URL])
+                    self._update_row_if_changed(target_idx, target_drawing, target_slot)
                 else:
                     # Insert new row at target_idx
                     if self._figures is not None and target_drawing.kind == KIND_IMAGE:
@@ -531,3 +505,28 @@ class DrawingListModel(QAbstractListModel):
                     self.beginInsertRows(QModelIndex(), target_idx, target_idx)
                     self._items.insert(target_idx, (target_drawing, target_slot))
                     self.endInsertRows()
+
+    def _update_row_if_changed(self, target_idx: int, target_drawing: Drawing, target_slot: int) -> None:
+        old_drawing, old_slot = self._items[target_idx]
+        changed = (
+            old_slot != target_slot
+            or old_drawing.props != target_drawing.props
+            or old_drawing.geometry != target_drawing.geometry
+            or getattr(old_drawing, "state", "shown") != getattr(target_drawing, "state", "shown")
+            or getattr(old_drawing, "animate", False) != getattr(target_drawing, "animate", False)
+            or getattr(old_drawing, "effects", ()) != getattr(target_drawing, "effects", ())
+        )
+        if not changed:
+            return
+        if old_drawing.props != target_drawing.props:
+            if self._math_images is not None:
+                self._math_images.release(target_drawing.id)
+            if self._figures is not None:
+                self._figures.release(target_drawing.id)
+                if target_drawing.kind == KIND_IMAGE:
+                    fig_id = target_drawing.props.get("image_id")
+                    if fig_id:
+                        self._figures.pin(target_drawing.id, fig_id)
+        self._items[target_idx] = (target_drawing, target_slot)
+        idx = self.index(target_idx, 0)
+        self.dataChanged.emit(idx, idx, [ROLE_SLOT, ROLE_PROPS, ROLE_GEOMETRY, ROLE_DRAWING_STATE, ROLE_EFFECTS, ROLE_ANIMATE, ROLE_SEGMENTS, ROLE_IMAGE_URL])

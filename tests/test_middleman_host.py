@@ -1396,23 +1396,9 @@ def test_a_bad_instance_refuses_the_start_with_a_reason(tmp_path):
 
 @pytest.mark.medium
 def test_the_real_session_through_the_host_against_the_fake_cli(tmp_path):
-    from test_middleman_session import FakeClaudeMiddleman
+    from middleman_test_helpers import make_real_middleman_setup
 
-    repo = tmp_path / "work" / "repo"
-    repo.mkdir(parents=True)
-    (repo / "notes.txt").write_text("hello", encoding="utf-8")
-    config = MiddlemanConfig(
-        enabled=True, engine="claude", read_roots=(str(repo),), idle_stop_sec=1800.0, turn_timeout_sec=30.0,
-        workspace_dir=str(tmp_path / "mm" / "workspace"), streams_dir=str(tmp_path / "mm" / "streams"),
-    )
-    engine_config = replace(ENGINE_CONFIG, profiles_dir=str(tmp_path / "engines"),
-                            workspace_dir=str(tmp_path / "captures"))
-    built = []
-
-    def factory(engine, access, events):
-        session = FakeClaudeMiddleman(engine, access, events, config=config, engine_config=engine_config)
-        built.append(session)
-        return session
+    repo, config, engine_config, built, factory = make_real_middleman_setup(tmp_path)
 
     class Real(Listener):
         pass
@@ -2038,41 +2024,29 @@ def test_look_camera_rule_on_refused_without_capture():
 
 
 @pytest.mark.medium
-def test_look_camera_rule_on_succeeds_with_capture(tmp_path):
+@pytest.mark.parametrize(
+    "look_requires_toggle,prompt,with_initial_capture",
+    [
+        (True, "Prompt with camera", True),
+        (False, "Prompt without camera", False),
+    ],
+    ids=["rule_on_with_capture", "rule_off_without_capture"],
+)
+def test_look_camera_rule_succeeds(tmp_path, look_requires_toggle, prompt, with_initial_capture):
     img_file = tmp_path / "look_shot.jpg"
     img_file.write_bytes(b"\xff\xd8\xfffakejpeg")
     cap_obj = ScreenCapture(str(img_file), 1280, 720, 0, 0, 1280, 720)
-    rig = ToolRig(engine="agy", capture_fn=lambda *a, **kw: cap_obj, look_requires_toggle=True)
+    rig = ToolRig(engine="agy", capture_fn=lambda *a, **kw: cap_obj, look_requires_toggle=look_requires_toggle)
     try:
         rig.start()
         rig.finish_turn()
         token = rig.token
-        initial_cap = ScreenCapture("C:/init.jpg", 1280, 720, 0, 0, 1280, 720)
-        rig.host.submit("Prompt with camera", capture=initial_cap)
+        initial_cap = ScreenCapture("C:/init.jpg", 1280, 720, 0, 0, 1280, 720) if with_initial_capture else None
+        rig.host.submit(prompt, capture=initial_cap)
         res = rig.service.call(token, "look", {})
         assert res == {"path": str(img_file)}
         [(ctx, cap, ref)] = rig.listener.of("on_look")
-        assert ctx.prompt == "Prompt with camera" and cap == cap_obj and ref is None
-        rig.assert_clean_locking()
-    finally:
-        rig.close()
-
-
-@pytest.mark.medium
-def test_look_camera_rule_off_succeeds_without_initial_capture(tmp_path):
-    img_file = tmp_path / "look_shot.jpg"
-    img_file.write_bytes(b"\xff\xd8\xfffakejpeg")
-    cap_obj = ScreenCapture(str(img_file), 1280, 720, 0, 0, 1280, 720)
-    rig = ToolRig(engine="agy", capture_fn=lambda *a, **kw: cap_obj, look_requires_toggle=False)
-    try:
-        rig.start()
-        rig.finish_turn()
-        token = rig.token
-        rig.host.submit("Prompt without camera", capture=None)
-        res = rig.service.call(token, "look", {})
-        assert res == {"path": str(img_file)}
-        [(ctx, cap, ref)] = rig.listener.of("on_look")
-        assert ctx.prompt == "Prompt without camera" and cap == cap_obj and ref is None
+        assert ctx.prompt == prompt and cap == cap_obj and ref is None
         rig.assert_clean_locking()
     finally:
         rig.close()
@@ -2388,6 +2362,43 @@ def test_artifacts_store_refusal_returns_refusal_and_tells_listener_nothing():
         rig.host.submit("Prompt")
         res = rig.service.call(rig.token, "create_artifact", {"title": "Doc", "content": "Hello"})
         assert res == {"refused": "Artifact ledger is full (maximum 500 artifacts reached)."}
+        assert rig.listener.of("on_artifact") == []
+    finally:
+        rig.close()
+
+
+@pytest.mark.parametrize(
+    "tool,method,args",
+    [
+        ("create_artifact", "create", {"title": "Doc", "content": "Hello"}),
+        ("update_artifact", "update", {"artifact_id": "art-1", "content": "Updated"}),
+        ("create_figure", "create_figure", {"title": "Fig", "spec": {"x": {"min": -1, "max": 1}}}),
+        ("update_figure", "update_figure", {"artifact_id": "fig-1", "spec": {"x": {"min": -1, "max": 1}}}),
+    ],
+)
+def test_artifacts_refused_when_turn_ends_during_store_write(tool, method, args):
+    from types import SimpleNamespace
+
+    class EndingStore:
+        def __init__(self, rig):
+            self.rig = rig
+
+        def _end_and_return(self, *a, **kw):
+            self.rig.finish_turn()
+            return SimpleNamespace(artifact_id="art-1", title="T", version=1)
+
+        def __getattr__(self, name):
+            assert name == method
+            return self._end_and_return
+
+    rig = ToolRig(engine="claude", artifacts=lambda: store)
+    store = EndingStore(rig)
+    try:
+        rig.start()
+        rig.finish_turn()
+        rig.host.submit("Prompt")
+        res = rig.service.call(rig.token, tool, args)
+        assert res == {"refused": "No question is being answered, so nothing was written."}
         assert rig.listener.of("on_artifact") == []
     finally:
         rig.close()

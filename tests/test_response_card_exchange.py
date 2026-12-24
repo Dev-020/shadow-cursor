@@ -1,4 +1,6 @@
 """Tests for ResponseCard exchange display and capsule mode width (#114 P4)."""
+# QT_QPA_PLATFORM: desktop-only (measured 2026-12-23, 1/16 failed offscreen:
+# test_card_font_and_status_style; font/style metrics differ from Win32; #151).
 
 import os
 import sys

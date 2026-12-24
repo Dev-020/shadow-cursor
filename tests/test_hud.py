@@ -1,5 +1,8 @@
 """
 Tests for the HUD reading panel and `HudWindow` (`src/hud.py`, #062 phase H2).
+# QT_QPA_PLATFORM: desktop-only (measured 2026-12-23, 2/167 failed offscreen:
+# test_plain_hide_does_not_acquire_the_pointer_in_the_real_mid_hide_state (Win32 WA_INACTIVE/WM_ACTIVATE),
+# test_hud_reply_views_paragraph_and_list_margins (offscreen font/margin metrics differ from Win32); #151).
 
 Covers:
 - rendering a thread's exchanges, prompt metadata (surface chip, engine, camera mark, HH:MM time),
@@ -32,7 +35,9 @@ from PyQt6.QtCore import QObject, QPointF, QRect, Qt, pyqtSignal
 from PyQt6.QtGui import QEnterEvent, QKeyEvent, QMouseEvent, QShowEvent, QTextCursor
 from PyQt6.QtWidgets import QApplication
 
+import src.focus_tracker as focus_tracker_module
 import src.hud as hud_module
+import src.overlay.protection as protection_module
 import src.prompt_bar as prompt_bar_module
 from src import conversation_store
 from src.cli_session import EnginePool, TurnContext
@@ -623,14 +628,18 @@ def fake_win32(monkeypatch, tmp_path):
         state["set_window_pos_calls"].append((int(hwnd), int(insert_after), int(flags)))
 
     monkeypatch.setattr(hud_module.win32gui, "GetForegroundWindow", _get_fg)
-    monkeypatch.setattr(hud_module.win32gui, "SetForegroundWindow", _set_fg)
     monkeypatch.setattr(hud_module.win32gui, "GetCursorPos", _get_cursor)
     monkeypatch.setattr(hud_module, "exclude_from_screen_capture", _exclude)
+    # The width drag's outline (#157) is a layer window: keep its two Win32 calls fake as well
+    monkeypatch.setattr(protection_module, "configure_overlay_window", lambda hwnd: None)
+    monkeypatch.setattr(protection_module, "exclude_from_screen_capture", _exclude)
 
     monkeypatch.setattr(prompt_bar_module.win32gui, "GetForegroundWindow", _get_fg)
-    monkeypatch.setattr(prompt_bar_module.win32gui, "SetForegroundWindow", _set_fg)
     monkeypatch.setattr(prompt_bar_module.win32gui, "GetCursorPos", _get_cursor)
     monkeypatch.setattr(prompt_bar_module, "exclude_from_screen_capture", _exclude)
+
+    monkeypatch.setattr(focus_tracker_module.win32gui, "GetForegroundWindow", _get_fg)
+    monkeypatch.setattr(focus_tracker_module.win32gui, "SetForegroundWindow", _set_fg)
     monkeypatch.setattr(
         prompt_bar_module,
         "HISTORY_CONFIG",
@@ -2866,60 +2875,11 @@ def test_active_wm_activate_does_not_wake_a_closed_hud(app, tmp_path, fake_win32
 # Part 4: Step 3 (H3) — Drag, resize, pin and minimize
 # ---------------------------------------------------------------------------
 
-
-def _mouse_press(widget, x: float, y: float, button=Qt.MouseButton.LeftButton) -> QMouseEvent:
-    gx = float(widget.x()) + float(x)
-    gy = float(widget.y()) + float(y)
-    ev = QMouseEvent(
-        QMouseEvent.Type.MouseButtonPress,
-        QPointF(float(x), float(y)),
-        QPointF(gx, gy),
-        button,
-        button,
-        Qt.KeyboardModifier.NoModifier,
-    )
-    widget.mousePressEvent(ev)
-    return ev
-
-
-def _mouse_move_global(
-    widget,
-    gx: float,
-    gy: float,
-    buttons=Qt.MouseButton.LeftButton,
-) -> QMouseEvent:
-    lx = float(gx) - float(widget.x())
-    ly = float(gy) - float(widget.y())
-    ev = QMouseEvent(
-        QMouseEvent.Type.MouseMove,
-        QPointF(lx, ly),
-        QPointF(float(gx), float(gy)),
-        Qt.MouseButton.NoButton,
-        buttons,
-        Qt.KeyboardModifier.NoModifier,
-    )
-    widget.mouseMoveEvent(ev)
-    return ev
-
-
-def _mouse_release_global(
-    widget,
-    gx: float,
-    gy: float,
-    button=Qt.MouseButton.LeftButton,
-) -> QMouseEvent:
-    lx = float(gx) - float(widget.x())
-    ly = float(gy) - float(widget.y())
-    ev = QMouseEvent(
-        QMouseEvent.Type.MouseButtonRelease,
-        QPointF(lx, ly),
-        QPointF(float(gx), float(gy)),
-        button,
-        Qt.MouseButton.NoButton,
-        Qt.KeyboardModifier.NoModifier,
-    )
-    widget.mouseReleaseEvent(ev)
-    return ev
+from hud_test_helpers import (
+    mouse_move_global as _mouse_move_global,
+    mouse_press as _mouse_press,
+    mouse_release_global as _mouse_release_global,
+)
 
 
 @pytest.mark.medium
@@ -3612,7 +3572,7 @@ def test_resize_on_panel_right_edge_via_child_widget_event_delivery(
             Qt.KeyboardModifier.NoModifier,
         )
         QApplication.sendEvent(target, move_ev)
-        assert hud.width() == w0 + 80
+        assert hud.width() == w0  # the outline moves; the HUD takes the width on release (#157)
         assert hud.height() == h0
 
         release_ev = QMouseEvent(
@@ -3627,6 +3587,7 @@ def test_resize_on_panel_right_edge_via_child_widget_event_delivery(
         QApplication.sendEvent(target, release_ev)
         assert hud._resize_edge is None
         assert hud.width() == w0 + 80
+        assert hud.height() == h0
     finally:
         hud.close()
 
@@ -3642,27 +3603,9 @@ def test_hud_camera_off_skips_capture_stores_none_hides_camera_mark_and_resets_t
 ):
     from src import conversation_store as store
     from src.orchestration import ledger
-    from test_agy_session import FakeAgySession
-    from test_claude_session import FakeClaudeSession
+    from hud_test_helpers import make_store_and_pool, wait_for_count
 
-    runs_root = tmp_path / "runs"
-    history = replace(
-        HISTORY_CONFIG,
-        transcripts_dir=str(tmp_path / "transcripts"),
-        archive_dir=str(tmp_path / "archive"),
-    )
-    cs = store.ConversationStore(history, runs_root=runs_root)
-    cs.start()
-
-    config = replace(
-        ENGINE_CONFIG,
-        workspace_dir=str(tmp_path / "agy"),
-        claude_workspace_dir=str(tmp_path / "claude"),
-        profiles_dir=str(tmp_path / "engines"),
-    )
-    pool = EnginePool()
-    pool.engines["claude"] = FakeClaudeSession(pool.signals, config)
-    pool.engines["agy"] = FakeAgySession(pool.signals, config)
+    runs_root, history, cs, config, pool = make_store_and_pool(tmp_path)
     commands = queue.Queue()
     stack = WindowStack(apply=lambda plan: None)
     convs = Conversations(runs_root=runs_root, run_async=False)
@@ -3724,14 +3667,7 @@ def test_hud_camera_off_skips_capture_stores_none_hides_camera_mark_and_resets_t
         assert hud.camera_button.isChecked() is True
         assert hud.camera_button.toolTip() == "Screenshot on (Ctrl+Shift+S)"
 
-        deadline = time.time() + 15.0
-        while time.time() < deadline:
-            app.processEvents()
-            if len(emitted) >= 1:
-                break
-            time.sleep(0.01)
-        app.processEvents()
-        assert len(emitted) == 1
+        wait_for_count(app, emitted, 1)
         assert cs.flush() is True
 
         # capture_for_engine was not called; engine received capture=None and surface="hud"
@@ -6174,6 +6110,26 @@ def test_notice_or_tool_mid_stream_preserves_sealed_views_and_streaming_part(app
         panel.close()
 
 
+def _assert_first_partial_keeps_reader_below_in_place(app, thread, panel, exchange_id):
+    _fill_above(thread, 8)
+    for _ in range(4):
+        app.processEvents()
+    later = panel.view_for("fl-2")
+    bar = panel.verticalScrollBar()
+    panel._adjusting_scroll = True
+    bar.setValue(panel._feed_y(later))
+    panel._adjusting_scroll = False
+    panel._follow_bottom = False
+    assert not panel.is_at_bottom()
+    before = panel._feed_y(later) - bar.value()
+
+    thread.set_partial(exchange_id, "middleman", _answer(300)[:80])
+    for _ in range(4):
+        app.processEvents()
+    after = panel._feed_y(later) - bar.value()
+    assert abs(after - before) <= 2, f"exchange below moved by {after - before} px"
+
+
 @pytest.mark.medium
 def test_first_partial_of_middleman_answer_keeps_reader_below_in_place(app, stub, small_chunks):
     """S2: The first partial of an answer keeps a reader reading a later exchange below it anchored
@@ -6182,23 +6138,7 @@ def test_first_partial_of_middleman_answer_keeps_reader_below_in_place(app, stub
     try:
         c = _mm_exchange(thread, "mm-first")
         thread.add_part(c.exchange_id, "tool", agent="middleman", text="Read")
-        _fill_above(thread, 8)
-        for _ in range(4):
-            app.processEvents()
-        later = panel.view_for("fl-2")
-        bar = panel.verticalScrollBar()
-        panel._adjusting_scroll = True
-        bar.setValue(panel._feed_y(later))
-        panel._adjusting_scroll = False
-        panel._follow_bottom = False
-        assert not panel.is_at_bottom()
-        before = panel._feed_y(later) - bar.value()
-
-        thread.set_partial(c.exchange_id, "middleman", _answer(300)[:80])
-        for _ in range(4):
-            app.processEvents()
-        after = panel._feed_y(later) - bar.value()
-        assert abs(after - before) <= 2, f"exchange below moved by {after - before} px"
+        _assert_first_partial_keeps_reader_below_in_place(app, thread, panel, c.exchange_id)
     finally:
         panel.close()
 
@@ -6213,23 +6153,7 @@ def test_first_partial_of_handoff_keeps_reader_below_in_place(app, stub, small_c
         thread.add_prompt(c, "claude")
         thread.add_reply(c, "Because no fraction squares to 2. Want the proof?", shown_on="card")
         thread.set_state(c.exchange_id, "running", "Writing a longer answer…")
-        _fill_above(thread, 8)
-        for _ in range(4):
-            app.processEvents()
-        later = panel.view_for("fl-2")
-        bar = panel.verticalScrollBar()
-        panel._adjusting_scroll = True
-        bar.setValue(panel._feed_y(later))
-        panel._adjusting_scroll = False
-        panel._follow_bottom = False
-        assert not panel.is_at_bottom()
-        before = panel._feed_y(later) - bar.value()
-
-        thread.set_partial(c.exchange_id, "middleman", _answer(300)[:80])
-        for _ in range(4):
-            app.processEvents()
-        after = panel._feed_y(later) - bar.value()
-        assert abs(after - before) <= 2, f"exchange below moved by {after - before} px"
+        _assert_first_partial_keeps_reader_below_in_place(app, thread, panel, c.exchange_id)
     finally:
         panel.close()
 
@@ -7163,17 +7087,33 @@ def test_input_line_count_matches_shown_input_at_two_widths(app, tmp_path, fake_
         hud.close()
 
 
+def _make_numbered_exchanges(prefix: str, ids, prompt_label: str, reply_label: str):
+    return [
+        Exchange(
+            exchange_id=f"{prefix}-{i}",
+            target="frontline",
+            prompt=f"{prompt_label} {i} " + ("word " * 14),
+            parts=[Part(kind="reply", text=f"{reply_label} {i} " + ("sentence " * 22))],
+        )
+        for i in ids
+    ]
+
+
+def _prepend_older_exchanges(app, thread, count_range=range(1, 7)):
+    older = _make_numbered_exchanges("ex", count_range, "Older", "Older reply")
+    thread.exchanges[:0] = older
+    for ex in older:
+        thread._by_id[ex.exchange_id] = ex
+    thread.older_loaded.emit([ex.exchange_id for ex in older])
+    for _ in range(12):
+        app.processEvents()
+
+
 @pytest.mark.medium
 def test_older_loaded_at_scroll_top_keeps_anchor_without_drift(app):
     """#122 / B2: Loading older exchanges when vbar.value() == 0 preserves the top exchange's place."""
     thread = Thread("frontline", run_async=False)
-    for i in range(10, 22):
-        ex = Exchange(
-            exchange_id=f"ex-{i}",
-            target="frontline",
-            prompt=f"Prompt {i} " + ("word " * 14),
-            parts=[Part(kind="reply", text=f"Reply {i} " + ("sentence " * 22))],
-        )
+    for ex in _make_numbered_exchanges("ex", range(10, 22), "Prompt", "Reply"):
         thread.exchanges.append(ex)
         thread._by_id[ex.exchange_id] = ex
     panel = ReadingPanel(thread)
@@ -7193,21 +7133,7 @@ def test_older_loaded_at_scroll_top_keeps_anchor_without_drift(app):
             app.processEvents()
         before_off = vbar.value() - panel._feed_y(anchor_v)
 
-        older = [
-            Exchange(
-                exchange_id=f"ex-{i}",
-                target="frontline",
-                prompt=f"Older {i} " + ("word " * 14),
-                parts=[Part(kind="reply", text=f"Older reply {i} " + ("sentence " * 22))],
-            )
-            for i in range(1, 7)
-        ]
-        thread.exchanges[:0] = older
-        for ex in older:
-            thread._by_id[ex.exchange_id] = ex
-        thread.older_loaded.emit([ex.exchange_id for ex in older])
-        for _ in range(12):
-            app.processEvents()
+        _prepend_older_exchanges(app, thread)
         settled_off = vbar.value() - panel._feed_y(anchor_v)
         assert abs(settled_off - before_off) <= 2
     finally:
@@ -7218,13 +7144,7 @@ def test_older_loaded_at_scroll_top_keeps_anchor_without_drift(app):
 def test_older_loaded_while_narrowing_keeps_resize_anchor(app):
     """#122 / B2: An older-page load arriving while narrowing reuses and settles the resize anchor."""
     thread = Thread("frontline", run_async=False)
-    for i in range(10, 22):
-        ex = Exchange(
-            exchange_id=f"ex-{i}",
-            target="frontline",
-            prompt=f"Prompt {i} " + ("word " * 14),
-            parts=[Part(kind="reply", text=f"Reply {i} " + ("sentence " * 22))],
-        )
+    for ex in _make_numbered_exchanges("ex", range(10, 22), "Prompt", "Reply"):
         thread.exchanges.append(ex)
         thread._by_id[ex.exchange_id] = ex
     panel = ReadingPanel(thread)
@@ -7244,21 +7164,7 @@ def test_older_loaded_while_narrowing_keeps_resize_anchor(app):
             app.processEvents()
 
         panel.resize(420, 300)
-        older = [
-            Exchange(
-                exchange_id=f"ex-{i}",
-                target="frontline",
-                prompt=f"Older {i} " + ("word " * 14),
-                parts=[Part(kind="reply", text=f"Older reply {i} " + ("sentence " * 22))],
-            )
-            for i in range(1, 7)
-        ]
-        thread.exchanges[:0] = older
-        for ex in older:
-            thread._by_id[ex.exchange_id] = ex
-        thread.older_loaded.emit([ex.exchange_id for ex in older])
-        for _ in range(12):
-            app.processEvents()
+        _prepend_older_exchanges(app, thread)
         actual_off = vbar.value() - panel._feed_y(anchor_v)
         assert abs(actual_off - 30) <= 2
     finally:

@@ -1,4 +1,5 @@
 """Tests for the capsule's multi-line wrapping input and keys (#114 P2 S1)."""
+# QT_QPA_PLATFORM: offscreen-safe (measured 2026-12-23, 14/14 passed; #151).
 import os
 import pathlib
 import sys

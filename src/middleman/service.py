@@ -253,47 +253,43 @@ class MiddlemanToolService:
             raise InvalidArguments(str(exc), field=exc.field) from None
         if spec.name == "look":
             if "look" in self._handlers:
-                handler = self._handlers["look"]
-                try:
-                    return handler(session.access, checked)
-                except files.Refused as refusal:
-                    return {"refused": refusal.reason}
-                except ArgumentError as exc:
-                    raise InvalidArguments(str(exc), field=exc.field) from None
+                return self._call_handler(self._handlers["look"], session, spec.name, checked, tell_refusal=False)
             if session.look is None:
                 return {"refused": "Screenshots aren't available in this session."}
             return session.look()
         if spec.name == "propose_elevation":
             if "propose_elevation" in self._handlers:
-                handler = self._handlers["propose_elevation"]
-                try:
-                    return handler(session.access, checked)
-                except files.Refused as refusal:
-                    return {"refused": refusal.reason}
-                except ArgumentError as exc:
-                    raise InvalidArguments(str(exc), field=exc.field) from None
+                return self._call_handler(
+                    self._handlers["propose_elevation"], session, spec.name, checked, tell_refusal=False
+                )
             if session.elevate is None:
                 return {"refused": "Shadow Cursor's orchestrator isn't available. Tell the user it can't be handed over now."}
             return session.elevate(checked)
         if spec.name in ("create_artifact", "update_artifact", "list_artifacts", "read_artifact", "create_figure", "update_figure"):
             if spec.name in self._handlers:
-                handler = self._handlers[spec.name]
-                try:
-                    return handler(session.access, checked)
-                except files.Refused as refusal:
-                    return {"refused": refusal.reason}
-                except ArgumentError as exc:
-                    raise InvalidArguments(str(exc), field=exc.field) from None
+                return self._call_handler(self._handlers[spec.name], session, spec.name, checked, tell_refusal=False)
             if session.artifacts is None:
                 return {"refused": "Artifacts aren't available in this session."}
             return session.artifacts(spec.name, checked)
         handler = self._handlers.get(spec.name)
         if handler is None:
             raise UnknownTool(f"unknown tool {spec.name!r}")
+        return self._call_handler(handler, session, spec.name, checked, tell_refusal=True)
+
+    def _call_handler(
+        self,
+        handler: Handler,
+        session: _Session,
+        tool: str,
+        checked: dict,
+        *,
+        tell_refusal: bool,
+    ) -> dict:
         try:
             return handler(session.access, checked)
         except files.Refused as refusal:
-            self._tell_refusal(session, spec.name, refusal)
+            if tell_refusal:
+                self._tell_refusal(session, tool, refusal)
             return {"refused": refusal.reason}
         except ArgumentError as exc:  # a bad argument the schema can't say (a name with a folder part)
             raise InvalidArguments(str(exc), field=exc.field) from None

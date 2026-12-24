@@ -126,9 +126,16 @@ def agy_screenshot_grant(config: EngineConfig = ENGINE_CONFIG) -> str:
     return f"read_file({os.path.abspath(config.workspace_dir).replace(os.sep, '/')})"
 
 
-def prepare_agy_profile(config: EngineConfig = ENGINE_CONFIG) -> Dict[str, str]:
-    """Rewrites agy's profile and returns the environment overrides the agy process runs with."""
-    home = config.agy_profile_dir
+def _write_agy_home(
+    config: EngineConfig,
+    home: str,
+    *,
+    settings_update: Dict[str, Any],
+    settings_remove: Iterable[str] = (),
+    mcp_servers: Dict[str, Any],
+) -> Dict[str, str]:
+    """Creates AGY's profile folders, merges config/settings/mcp files, removes stale hooks,
+    and returns the environment overrides the AGY process runs with."""
     gemini = os.path.join(home, ".gemini")
     temp = os.path.join(home, "tmp")
     for folder in (os.path.join(gemini, "config"), os.path.join(gemini, "antigravity-cli"), temp):
@@ -142,16 +149,14 @@ def prepare_agy_profile(config: EngineConfig = ENGINE_CONFIG) -> Dict[str, str]:
         }},
         remove=["userSettings.globalPermissionGrants"],
     )
-    # The only grant: reading the screenshot folder. agy's working folder is NOT readable by default
-    # (the earlier probes only passed because their folder sat under TEMP; live gate, note 15).
-    # Grants are bare directory paths with forward slashes, recursive; globs silently grant nothing.
     merge_json(
         os.path.join(gemini, "antigravity-cli", "settings.json"),
-        {"permissions": {"allow": [agy_screenshot_grant(config)]}},
+        settings_update,
+        remove=settings_remove,
     )
     merge_json(
         os.path.join(gemini, "config", "mcp_config.json"),
-        {"mcpServers": {}},
+        {"mcpServers": mcp_servers},
         remove=["mcpServers"],
     )
     hooks = os.path.join(gemini, "config", "hooks.json")
@@ -159,6 +164,19 @@ def prepare_agy_profile(config: EngineConfig = ENGINE_CONFIG) -> Dict[str, str]:
         os.remove(hooks)
 
     return {"USERPROFILE": home, "HOME": home, "TEMP": temp, "TMP": temp}
+
+
+def prepare_agy_profile(config: EngineConfig = ENGINE_CONFIG) -> Dict[str, str]:
+    """Rewrites agy's profile and returns the environment overrides the agy process runs with."""
+    # The only grant: reading the screenshot folder. agy's working folder is NOT readable by default
+    # (the earlier probes only passed because their folder sat under TEMP; live gate, note 15).
+    # Grants are bare directory paths with forward slashes, recursive; globs silently grant nothing.
+    return _write_agy_home(
+        config,
+        config.agy_profile_dir,
+        settings_update={"permissions": {"allow": [agy_screenshot_grant(config)]}},
+        mcp_servers={},
+    )
 
 
 def prepare_claude_profile(config: EngineConfig = ENGINE_CONFIG) -> Dict[str, str]:
@@ -721,19 +739,6 @@ def write_agy_agent_home(
     deny_rules = [str(d) for d in deny]
     if any(g.startswith("command(") for g in allow):
         raise ValueError("an orchestration AGY session never gets a command(...) grant")
-    gemini = os.path.join(home, ".gemini")
-    temp = os.path.join(home, "tmp")
-    for folder in (os.path.join(gemini, "config"), os.path.join(gemini, "antigravity-cli"), temp):
-        os.makedirs(folder, exist_ok=True)
-
-    merge_json(
-        os.path.join(gemini, "config", "config.json"),
-        {"userSettings": {
-            "useAiCredits": bool(config.agy_use_ai_credits),
-            "nonWorkspaceFileAccessPolicy": AGY_FILE_ACCESS_POLICY,
-        }},
-        remove=["userSettings.globalPermissionGrants"],
-    )
     servers: Dict[str, Any] = {}
     if agent_token:
         allow += [agy_mcp_schema_grant(home), *agy_mcp_grants(tools)]
@@ -741,21 +746,13 @@ def write_agy_agent_home(
     permissions: Dict[str, Any] = {"allow": allow}
     if deny_rules:
         permissions["deny"] = deny_rules
-    merge_json(
-        os.path.join(gemini, "antigravity-cli", "settings.json"),
-        {"permissions": permissions},
-        remove=["permissions"],
+    return _write_agy_home(
+        config,
+        home,
+        settings_update={"permissions": permissions},
+        settings_remove=["permissions"],
+        mcp_servers=servers,
     )
-    merge_json(
-        os.path.join(gemini, "config", "mcp_config.json"),
-        {"mcpServers": servers},
-        remove=["mcpServers"],
-    )
-    hooks = os.path.join(gemini, "config", "hooks.json")
-    if os.path.exists(hooks):
-        os.remove(hooks)
-
-    return {"USERPROFILE": home, "HOME": home, "TEMP": temp, "TMP": temp}
 
 
 def agy_folder_grant(kind: str, folder: str) -> str:

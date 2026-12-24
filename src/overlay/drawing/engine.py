@@ -22,6 +22,7 @@ def _emit_log(log: Any, message: str) -> None:
         else:
             _log.warning(message)
     except Exception:
+        # This is the logger helper itself; failing to log must never raise.
         pass
 
 

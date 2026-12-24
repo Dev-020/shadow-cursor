@@ -40,17 +40,8 @@ from src.middleman.tools import TOOL_SPECS, ToolSpec, get_spec, tools_for
 
 @pytest.fixture
 def repo(tmp_path, monkeypatch):
-    user = tmp_path / "users" / "dev"
-    local = user / "AppData" / "Local"
-    (local / "ShadowCursor").mkdir(parents=True)
-    monkeypatch.setenv("USERPROFILE", str(user))
-    monkeypatch.setenv("HOME", str(user))
-    monkeypatch.setenv("LOCALAPPDATA", str(local))
-    root = Path(os.path.realpath(tmp_path)) / "work" / "repo"
-    (root / "src").mkdir(parents=True)
-    (root / "src" / "app.py").write_text("print('hi')\n# TODO: fix\n", encoding="utf-8")
-    (root / ".env").write_text("SECRET_VALUE=1\n", encoding="utf-8")
-    return root
+    from middleman_test_helpers import make_service_repo
+    return make_service_repo(tmp_path, monkeypatch)
 
 
 @pytest.fixture
@@ -259,145 +250,140 @@ def test_an_unknown_tool_is_a_404(service, access, tool):
     assert info.value.status == 404
 
 
+_SESSION_TOOL_CASES = [
+    pytest.param(
+        "look",
+        {},
+        "look",
+        "Screenshots aren't available in this session.",
+        lambda: {"image_base64": "fakeb64", "mime_type": "image/jpeg", "width": 800, "height": 600},
+        {"image_base64": "fakeb64", "mime_type": "image/jpeg", "width": 800, "height": 600},
+        lambda: {"refused": "Camera off"},
+        {"refused": "Camera off"},
+        lambda: {"look": False},
+        id="look",
+    ),
+    pytest.param(
+        "propose_elevation",
+        {"goal": "Fix bug"},
+        "elevate",
+        "Shadow Cursor's orchestrator isn't available. Tell the user it can't be handed over now.",
+        lambda args: {"proposed": True, "goal": args["goal"]},
+        {"proposed": True, "goal": "Fix bug"},
+        lambda args: {"refused": "No repo"},
+        {"refused": "No repo"},
+        lambda args: {"proposed": False},
+        id="propose_elevation",
+    ),
+    pytest.param(
+        "create_artifact",
+        {"title": "Doc", "content": "# Hello"},
+        "artifacts",
+        "Artifacts aren't available in this session.",
+        lambda tool, args: {"tool": tool, "created": True},
+        {"tool": "create_artifact", "created": True},
+        lambda tool, args: {"refused": "Cap exceeded"},
+        {"refused": "Cap exceeded"},
+        lambda tool, args: {"custom": False},
+        id="create_artifact",
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    "tool,args,kw,missing_msg,ok_cb,ok_expected,refuse_cb,refuse_expected,override_cb",
+    _SESSION_TOOL_CASES,
+)
 @pytest.mark.medium
-def test_look_tool_without_look_callable_returns_refusal_and_no_on_refusal(service, access):
+def test_session_tool_without_callable_returns_refusal_and_no_on_refusal(
+    service, access, tool, args, kw, missing_msg, ok_cb, ok_expected, refuse_cb, refuse_expected, override_cb
+):
     refusals = []
     svc = service()
-    token = svc.open_session("claude", access, on_refusal=lambda tool, detail: refusals.append((tool, detail)))
-    res = svc.call(token, "look", {})
-    assert res == {"refused": "Screenshots aren't available in this session."}
+    token = svc.open_session("claude", access, on_refusal=lambda t, detail: refusals.append((t, detail)))
+    res = svc.call(token, tool, args)
+    assert res == {"refused": missing_msg}
     assert refusals == []
 
 
+@pytest.mark.parametrize(
+    "tool,args,kw,missing_msg,ok_cb,ok_expected,refuse_cb,refuse_expected,override_cb",
+    _SESSION_TOOL_CASES,
+)
 @pytest.mark.medium
-def test_look_tool_calls_session_look_callable(service, access):
-    refusals = []
-    svc = service()
-    token = svc.open_session(
-        "claude",
-        access,
-        on_refusal=lambda tool, detail: refusals.append((tool, detail)),
-        look=lambda: {"image_base64": "fakeb64", "mime_type": "image/jpeg", "width": 800, "height": 600},
-    )
-    res = svc.call(token, "look", {})
-    assert res == {"image_base64": "fakeb64", "mime_type": "image/jpeg", "width": 800, "height": 600}
-    assert refusals == []
-
-
-@pytest.mark.medium
-def test_look_tool_refusal_does_not_call_on_refusal(service, access):
-    refusals = []
-    svc = service()
-    token = svc.open_session(
-        "agy",
-        access,
-        on_refusal=lambda tool, detail: refusals.append((tool, detail)),
-        look=lambda: {"refused": "Camera off"},
-    )
-    res = svc.call(token, "look", {})
-    assert res == {"refused": "Camera off"}
-    assert refusals == []
-
-
-@pytest.mark.medium
-def test_look_tool_can_be_overridden_by_custom_handler(service, access):
-    svc = service(handlers={"look": lambda acc, args: {"custom": True}})
-    token = svc.open_session("claude", access, look=lambda: {"look": False})
-    assert svc.call(token, "look", {}) == {"custom": True}
-
-
-@pytest.mark.medium
-def test_propose_elevation_tool_without_elevate_callable_returns_refusal_and_no_on_refusal(service, access):
-    refusals = []
-    svc = service()
-    token = svc.open_session("claude", access, on_refusal=lambda tool, detail: refusals.append((tool, detail)))
-    res = svc.call(token, "propose_elevation", {"goal": "Fix bug"})
-    assert res == {"refused": "Shadow Cursor's orchestrator isn't available. Tell the user it can't be handed over now."}
-    assert refusals == []
-
-
-@pytest.mark.medium
-def test_propose_elevation_tool_calls_session_elevate_callable(service, access):
-    refusals = []
-    svc = service()
-    token = svc.open_session(
-        "claude",
-        access,
-        on_refusal=lambda tool, detail: refusals.append((tool, detail)),
-        elevate=lambda args: {"proposed": True, "goal": args["goal"]},
-    )
-    res = svc.call(token, "propose_elevation", {"goal": "Fix bug"})
-    assert res == {"proposed": True, "goal": "Fix bug"}
-    assert refusals == []
-
-
-@pytest.mark.medium
-def test_propose_elevation_tool_refusal_does_not_call_on_refusal(service, access):
-    refusals = []
-    svc = service()
-    token = svc.open_session(
-        "agy",
-        access,
-        on_refusal=lambda tool, detail: refusals.append((tool, detail)),
-        elevate=lambda args: {"refused": "No repo"},
-    )
-    res = svc.call(token, "propose_elevation", {"goal": "Fix bug"})
-    assert res == {"refused": "No repo"}
-    assert refusals == []
-
-
-@pytest.mark.medium
-def test_propose_elevation_tool_can_be_overridden_by_custom_handler(service, access):
-    svc = service(handlers={"propose_elevation": lambda acc, args: {"custom": True}})
-    token = svc.open_session("claude", access, elevate=lambda args: {"proposed": False})
-    assert svc.call(token, "propose_elevation", {"goal": "Fix bug"}) == {"custom": True}
-
-
-@pytest.mark.medium
-def test_artifact_tool_without_artifacts_callable_returns_refusal_and_no_on_refusal(service, access):
-    refusals = []
-    svc = service()
-    token = svc.open_session("claude", access, on_refusal=lambda tool, detail: refusals.append((tool, detail)))
-    res = svc.call(token, "create_artifact", {"title": "Doc", "content": "# Hello"})
-    assert res == {"refused": "Artifacts aren't available in this session."}
-    assert refusals == []
-
-
-@pytest.mark.medium
-def test_artifact_tool_calls_session_artifacts_callable(service, access):
+def test_session_tool_calls_session_callable(
+    service, access, tool, args, kw, missing_msg, ok_cb, ok_expected, refuse_cb, refuse_expected, override_cb
+):
     refusals = []
     svc = service()
     token = svc.open_session(
         "claude",
         access,
-        on_refusal=lambda tool, detail: refusals.append((tool, detail)),
-        artifacts=lambda tool, args: {"tool": tool, "created": True},
+        on_refusal=lambda t, detail: refusals.append((t, detail)),
+        **{kw: ok_cb},
     )
-    res = svc.call(token, "create_artifact", {"title": "Doc", "content": "# Hello"})
-    assert res == {"tool": "create_artifact", "created": True}
+    res = svc.call(token, tool, args)
+    assert res == ok_expected
     assert refusals == []
 
 
+@pytest.mark.parametrize(
+    "tool,args,kw,missing_msg,ok_cb,ok_expected,refuse_cb,refuse_expected,override_cb",
+    _SESSION_TOOL_CASES,
+)
 @pytest.mark.medium
-def test_artifact_tool_refusal_does_not_call_on_refusal(service, access):
+def test_session_tool_refusal_does_not_call_on_refusal(
+    service, access, tool, args, kw, missing_msg, ok_cb, ok_expected, refuse_cb, refuse_expected, override_cb
+):
     refusals = []
     svc = service()
     token = svc.open_session(
         "agy",
         access,
-        on_refusal=lambda tool, detail: refusals.append((tool, detail)),
-        artifacts=lambda tool, args: {"refused": "Cap exceeded"},
+        on_refusal=lambda t, detail: refusals.append((t, detail)),
+        **{kw: refuse_cb},
     )
-    res = svc.call(token, "create_artifact", {"title": "Doc", "content": "# Hello"})
-    assert res == {"refused": "Cap exceeded"}
+    res = svc.call(token, tool, args)
+    assert res == refuse_expected
     assert refusals == []
 
 
+@pytest.mark.parametrize(
+    "tool,args,kw,missing_msg,ok_cb,ok_expected,refuse_cb,refuse_expected,override_cb",
+    _SESSION_TOOL_CASES,
+)
 @pytest.mark.medium
-def test_artifact_tool_can_be_overridden_by_custom_handler(service, access):
-    svc = service(handlers={"create_artifact": lambda acc, args: {"custom": True}})
-    token = svc.open_session("claude", access, artifacts=lambda tool, args: {"custom": False})
-    assert svc.call(token, "create_artifact", {"title": "Doc", "content": "# Hello"}) == {"custom": True}
+def test_session_tool_can_be_overridden_by_custom_handler(
+    service, access, tool, args, kw, missing_msg, ok_cb, ok_expected, refuse_cb, refuse_expected, override_cb
+):
+    svc = service(handlers={tool: lambda acc, a: {"custom": True}})
+    token = svc.open_session("claude", access, **{kw: override_cb})
+    assert svc.call(token, tool, args) == {"custom": True}
+
+
+@pytest.mark.medium
+@pytest.mark.parametrize(
+    "tool,args",
+    [
+        ("look", {}),
+        ("propose_elevation", {"goal": "Fix bug"}),
+        ("create_artifact", {"title": "Doc", "content": "# Hello"}),
+    ],
+)
+def test_custom_session_tool_handler_refused_and_invalid_args(service, access, tool, args):
+    from src.middleman.tools import InvalidArguments as ToolArgumentError
+
+    refusals = []
+    svc = service(handlers={tool: lambda acc, a: (_ for _ in ()).throw(Refused("blocked", "C:\\x"))})
+    token = svc.open_session("claude", access, on_refusal=lambda t, d: refusals.append((t, d)))
+    assert svc.call(token, tool, args) == {"refused": "blocked"}
+    assert refusals == []
+
+    svc2 = service(handlers={tool: lambda acc, a: (_ for _ in ()).throw(ToolArgumentError("bad field", "x"))})
+    token2 = svc2.open_session("claude", access)
+    with pytest.raises(InvalidArguments) as info:
+        svc2.call(token2, tool, args)
+    assert info.value.status == 422 and info.value.extra["field"] == "x"
 
 
 @pytest.mark.medium

@@ -353,30 +353,21 @@ def test_to_store_ops_malformed_effects_are_cleaned_never_raise():
     assert op.effects[0].params == {}
 
 
-def test_to_store_ops_large_int_effect_number_is_clamped_and_marker_kept():
+@pytest.mark.parametrize(
+    "period_ms, clamped", [(10**400, 5000), (-(10**400), 300)], ids=["huge", "huge_negative"],
+)
+def test_to_store_ops_large_int_effect_number_is_clamped_and_marker_kept(period_ms, clamped):
     cmd = {
         "action": "cursors",
         "markers": [{"x": 10, "y": 20}],
-        "effects": [{"type": "pulse", "period_ms": 10**400}],
+        "effects": [{"type": "pulse", "period_ms": period_ms}],
     }
     (op,) = to_store_ops(cmd)
     assert isinstance(op, PutItems)
     assert len(op.items) == 1
     assert len(op.effects) == 1
     assert op.effects[0].kind == "pulse"
-    assert op.effects[0].params["period_ms"] == 5000
-
-    cmd_neg = {
-        "action": "cursors",
-        "markers": [{"x": 10, "y": 20}],
-        "effects": [{"type": "pulse", "period_ms": -(10**400)}],
-    }
-    (op_neg,) = to_store_ops(cmd_neg)
-    assert isinstance(op_neg, PutItems)
-    assert len(op_neg.items) == 1
-    assert len(op_neg.effects) == 1
-    assert op_neg.effects[0].kind == "pulse"
-    assert op_neg.effects[0].params["period_ms"] == 300
+    assert op.effects[0].params["period_ms"] == clamped
 
 
 # -- A4a: text notes in to_store_ops (Decision 3) -----------------------------------------------
@@ -1047,3 +1038,128 @@ def test_stroke_command_from_build_overlay_commands_goes_to_put_strokes_with_dra
     draw_on_eff = [e for e in drawing.effects if e.kind == "draw_on"][0]
     assert dict(draw_on_eff.params)["duration_ms"] == VISUAL_CONFIG.draw_on_ms
     assert drawing.geometry["closed"] is True
+
+
+# -- #143 P4b pin tests for _to_store_ops -----------------------------------------------------
+
+@pytest.mark.parametrize("action, extra, expected_replace", [
+    ("text", {}, False),
+    ("text", {"clear_existing": None}, False),
+    ("text", {"clear_existing": 0}, False),
+    ("text", {"clear_existing": 1}, True),
+    ("text", {"clear_existing": ""}, False),
+    ("image", {"x": 1, "y": 2, "w": 3, "h": 4, "image_id": "fig-0123456789abcdef"}, False),
+    ("image", {"x": 1, "y": 2, "w": 3, "h": 4, "image_id": "fig-0123456789abcdef", "clear_existing": None}, False),
+    ("image", {"x": 1, "y": 2, "w": 3, "h": 4, "image_id": "fig-0123456789abcdef", "clear_existing": 0}, False),
+    ("image", {"x": 1, "y": 2, "w": 3, "h": 4, "image_id": "fig-0123456789abcdef", "clear_existing": 1}, True),
+    ("group", {"transform": {"affine": [1, 0, 0, 1, 0, 0]}}, False),
+    ("group", {"transform": {"affine": [1, 0, 0, 1, 0, 0]}, "clear_existing": None}, False),
+    ("group", {"transform": {"affine": [1, 0, 0, 1, 0, 0]}, "clear_existing": 0}, False),
+    ("group", {"transform": {"affine": [1, 0, 0, 1, 0, 0]}, "clear_existing": 1}, True),
+])
+def test_pin_clear_existing_defaults_false_for_text_image_group(action, extra, expected_replace):
+    (op,) = to_store_ops({"action": action, **extra})
+    assert op.replace is expected_replace
+
+
+def test_pin_image_fit_zero_size_and_duration():
+    (op_neg,) = to_store_ops({
+        "action": "image", "x": 1, "y": 2, "w": -10, "h": 0,
+        "image_id": "fig-0123456789abcdef", "fit": "bogus", "duration": 0,
+    })
+    assert isinstance(op_neg, PutImage)
+    assert (op_neg.w, op_neg.h) == (-10.0, 0.0)
+    assert op_neg.fit == "contain"
+    assert op_neg.duration is None
+
+    (op_none_fit,) = to_store_ops({
+        "action": "image", "x": 1, "y": 2, "w": 10, "h": 20,
+        "image_id": "fig-0123456789abcdef", "fit": None, "duration": 3.5,
+    })
+    assert op_none_fit.fit == "contain"
+    assert op_none_fit.duration == 3.5
+
+
+def test_pin_group_transform_variants_and_logging(caplog):
+    valid_quad = {
+        "from": [[0, 0], [100, 0], [100, 100], [0, 100]],
+        "to": [[10, 20], [120, 15], [110, 95], [5, 105]],
+    }
+    # Invalid affine does NOT fall back to a valid quad in the same dict.
+    with caplog.at_level(logging.WARNING, logger="src.overlay.drawing.commands"):
+        assert to_store_ops({
+            "action": "group", "owner": "frontline",
+            "transform": {"affine": [1, 2, 3], "quad": valid_quad},
+        }) == []
+    assert any("invalid or degenerate transform" in r.getMessage() for r in caplog.records)
+
+    # Tuple affine is accepted.
+    (op_tuple,) = to_store_ops({
+        "action": "group", "owner": "middleman",
+        "transform": {"affine": (1, 0, 0, 1, 5, 6)},
+        "children": "not-a-list",
+        "duration": 9,
+        "effects": ["fade"],
+    })
+    assert isinstance(op_tuple, PutGroup)
+    assert op_tuple.children == ()
+    assert op_tuple.duration == 9.0
+    assert [e.kind for e in op_tuple.effects] == ["fade"]
+
+    # Missing/malformed quad and empty transform dict return [].
+    for idx, bad_t in enumerate([
+        {},
+        {"affine": "not-a-list"},
+        {"quad": "not-a-dict"},
+        {"quad": {"from": valid_quad["from"]}},
+        {"quad": {"to": valid_quad["to"]}},
+        {"quad": {"from": [[0, 0], [1, 0], [2, 0], [3, 0]], "to": valid_quad["to"]}},
+    ]):
+        assert to_store_ops({"action": "group", "owner": "outside", "transform": bad_t}) == [], idx
+
+    # Non-dict transform logs its own message when not yet logged for that owner.
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="src.overlay.drawing.commands"):
+        assert to_store_ops({"action": "group", "owner": "orchestrator"}) == []
+    assert any("missing or non-dict transform" in r.getMessage() for r in caplog.records)
+
+
+def test_pin_group_children_edge_cases(caplog):
+    with caplog.at_level(logging.WARNING, logger="src.overlay.drawing.commands"):
+        (op,) = to_store_ops({
+            "action": "group",
+            "owner": "outside",
+            "transform": {"affine": [1, 0, 0, 1, 0, 0]},
+            "children": [
+                "not-a-dict",
+                {"kind": "unknown_kind", "x": 1, "y": 1},
+                {"kind": "marker", "x": 1},
+                {"kind": "marker", "y": 1},
+                {"kind": "highlight", "x": 1, "y": 2, "w": 3},
+                {"kind": "text", "x": 1},
+                {"kind": "text", "x": 1, "y": 2, "text": 999, "style": 123},
+                {"kind": "image", "x": 1, "y": 2, "w": 3, "h": 4, "image_id": "fig-0123456789abcdef", "fit": "bogus"},
+                {"kind": "image", "x": 1, "y": 2, "w": 3, "h": 4, "image_id": "fig-0123456789abcdef", "fit": "stretch"},
+                {"kind": "image", "x": 1, "y": 2, "w": 3, "image_id": "fig-0123456789abcdef"},
+            ],
+        })
+    assert not caplog.records
+    assert op.children == (
+        {"kind": "text", "x": 1.0, "y": 2.0, "text": "", "color": None, "style": 123},
+        {"kind": "image", "x": 1.0, "y": 2.0, "w": 3.0, "h": 4.0, "image_id": "fig-0123456789abcdef", "fit": "contain"},
+        {"kind": "image", "x": 1.0, "y": 2.0, "w": 3.0, "h": 4.0, "image_id": "fig-0123456789abcdef", "fit": "stretch"},
+    )
+
+
+def test_pin_clear_pointer_and_text_edge_cases():
+    assert to_store_ops({"action": "clear", "owner": "invalid"}) == [
+        ClearOwner(Owner.OUTSIDE), ResetFlight(Owner.OUTSIDE),
+    ]
+    ptr = {"action": "cursor", "x": 1, "y": 2, "effects": ["pulse"]}
+    assert to_store_ops(ptr) == [PointerCommand(ptr)]
+    (text_op,) = to_store_ops({
+        "action": "text", "x": 5, "y": 6, "text": "hi", "color": "", "style": None, "duration": -2,
+    })
+    assert text_op == AddText(Owner.OUTSIDE, 5.0, 6.0, "hi", color=None, style="auto", replace=False, duration=None, effects=())
+    assert to_store_ops({"action": "shapes", "shapes": [{"kind": "marker", "x": 1, "y": 2}], "effects": ["pulse"]})[1].effects[0].kind == "pulse"
+    assert to_store_ops({"action": "caption", "text": "c", "effects": ["bad"]}) == [AddCaption(Owner.OUTSIDE, "c", 4.0, effects=())]

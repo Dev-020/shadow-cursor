@@ -114,6 +114,19 @@ class Pointer:
 
     # -- the 60 FPS state machine ----------------------------------------------------------
 
+    def _advance_flight(self, now: float) -> bool:
+        """Advance the active flight by one frame; return True once progress reaches 1.0."""
+        elapsed = now - self.flight_start_time
+        progress = min(1.0, elapsed / self.flight_duration)
+        eased_t = ease_in_out_cubic(progress)
+
+        if self.active_flight:
+            self.cursor_x, self.cursor_y = self.active_flight.evaluate(eased_t)
+            self.cursor_angle = self.active_flight.tangent_angle(eased_t)
+            self.cursor_scale = self.active_flight.scale_factor(eased_t, ANIMATION_CONFIG.apex_scale)
+
+        return progress >= 1.0
+
     def tick(self, now: float, mouse_local: Tuple[float, float]):
         """Advances one frame. `mouse_local` is the real mouse in overlay-local coordinates plus
         the shadow offset: where the shadow wants to be."""
@@ -130,16 +143,7 @@ class Pointer:
             self.cursor_scale = 1.0
 
         elif self.mode == "flying":
-            elapsed = now - self.flight_start_time
-            progress = min(1.0, elapsed / self.flight_duration)
-            eased_t = ease_in_out_cubic(progress)
-
-            if self.active_flight:
-                self.cursor_x, self.cursor_y = self.active_flight.evaluate(eased_t)
-                self.cursor_angle = self.active_flight.tangent_angle(eased_t)
-                self.cursor_scale = self.active_flight.scale_factor(eased_t, ANIMATION_CONFIG.apex_scale)
-
-            if progress >= 1.0:
+            if self._advance_flight(now):
                 self.mode = "dwelling"
                 self.dwell_start_time = now
                 self.cursor_angle = ANIMATION_CONFIG.idle_cursor_angle
@@ -158,16 +162,7 @@ class Pointer:
                 self.mode = "returning"
 
         elif self.mode == "returning":
-            elapsed = now - self.flight_start_time
-            progress = min(1.0, elapsed / self.flight_duration)
-            eased_t = ease_in_out_cubic(progress)
-
-            if self.active_flight:
-                self.cursor_x, self.cursor_y = self.active_flight.evaluate(eased_t)
-                self.cursor_angle = self.active_flight.tangent_angle(eased_t)
-                self.cursor_scale = self.active_flight.scale_factor(eased_t, ANIMATION_CONFIG.apex_scale)
-
-            if progress >= 1.0:
+            if self._advance_flight(now):
                 self.mode = "idle_shadow"
                 self.current_label = ""
                 self.cursor_color = _resting_color()

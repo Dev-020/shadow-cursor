@@ -778,6 +778,15 @@ def test_shapes_a_path_ending_where_it_started_is_accepted(rig):
     assert len(drain(commands)) == 2
 
 
+def _assert_bad_shape_422(rig, bad_item):
+    client, commands = rig
+    good = {"kind": "marker", "x": 1, "y": 1}
+    response = client.post("/shapes", json={"shapes": [good, bad_item]})
+    assert response.status_code == 422
+    assert all(loc[:3] == ("body", "shapes", 1) for loc in error_locations(response))
+    assert drain(commands) == []
+
+
 @pytest.mark.parametrize("bad_item", [
     {"kind": "line", "from": [1, 2], "to": [3, 4], "heads": "sideways"},
     {"kind": "arrow", "from": [1, 2], "to": [3, 4], "width": "huge"},
@@ -793,12 +802,7 @@ def test_shapes_a_path_ending_where_it_started_is_accepted(rig):
     {"kind": "path"},
 ])
 def test_shapes_a_bad_stroke_is_a_422_naming_its_index(rig, bad_item):
-    client, commands = rig
-    good = {"kind": "marker", "x": 1, "y": 1}
-    response = client.post("/shapes", json={"shapes": [good, bad_item]})
-    assert response.status_code == 422
-    assert all(loc[:3] == ("body", "shapes", 1) for loc in error_locations(response))
-    assert drain(commands) == []
+    _assert_bad_shape_422(rig, bad_item)
 
 
 def test_shapes_stroke_non_finite_numbers_are_a_422(rig):
@@ -899,12 +903,7 @@ def test_shapes_new_kind_positions_are_clamped_and_reported_in_adjusted(rig):
     {"kind": "mark", "x": 1, "y": 2, "w": 10, "h": 5, "width": "huge"},
 ])
 def test_shapes_a_bad_new_kind_is_a_422_naming_its_index(rig, bad_item):
-    client, commands = rig
-    good = {"kind": "marker", "x": 1, "y": 1}
-    response = client.post("/shapes", json={"shapes": [good, bad_item]})
-    assert response.status_code == 422
-    assert all(loc[:3] == ("body", "shapes", 1) for loc in error_locations(response))
-    assert drain(commands) == []
+    _assert_bad_shape_422(rig, bad_item)
 
 
 def test_shapes_a_spotlight_without_radius_or_box_says_so(rig):

@@ -8,6 +8,8 @@ manual review.
 
 Run: python -m pytest tests/test_tray.py
 """
+# QT_QPA_PLATFORM: desktop-only (measured 2026-12-23, 12/39 failed offscreen:
+# QSystemTrayIcon.isSystemTrayAvailable() is False under offscreen; #151).
 
 import ast
 import os
@@ -40,6 +42,7 @@ TRAY_SOURCE_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 # this module's business (the project's hard rules 1 and 2).
 FORBIDDEN_CALLS = (
     "SetForegroundWindow",
+    "give_focus_back",
     "SetWindowPos",
     "SetWindowLong",
     "activateWindow",

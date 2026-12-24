@@ -43,7 +43,7 @@ from PyQt6.QtWidgets import (
     QStackedWidget,
 )
 
-from src.config import NOCTURNE_PALETTE
+from src.transcript import log_once
 from src.theme import (
     COLOR_ACCENT_BASE,
     COLOR_TEXT_MUTED,
@@ -106,6 +106,7 @@ _MATH_PIECE_PROP = int(QTextFormat.Property.UserProperty) + 62
 _MATH_SPAN_ID_PROP = int(QTextFormat.Property.UserProperty) + 63
 _MIN_SHRINK_SCALE = 0.60
 
+# GUI thread only (lazy QImage created and read by _blank_1x1_image during layout/paint).
 _BLANK_1X1_IMAGE: Optional[QImage] = None
 
 
@@ -611,7 +612,8 @@ class MathTextView(QTextBrowser):
         try:
             dpr = float(self.devicePixelRatioF())
             return dpr if dpr > 0 else 1.0
-        except Exception:
+        except Exception as e:
+            log_once(f"chat_widget: _effective_dpr failed ({type(e).__name__})")
             return 1.0
 
     def setStyleSheet(self, styleSheet: str) -> None:  # noqa: N802 -- Qt's name

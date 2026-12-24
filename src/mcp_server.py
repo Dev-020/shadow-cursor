@@ -646,6 +646,36 @@ def _text(text: str, is_error: bool) -> Dict[str, Any]:
     return {"content": [{"type": "text", "text": text}], "isError": is_error}
 
 
+def _post_with_retry(
+    url: str,
+    body: Dict[str, Any],
+    headers: Dict[str, str],
+    timeout: float,
+    *,
+    post: Callable[..., Tuple[int, Dict[str, Any]]],
+    sleep: Callable[[float], None],
+    clock: Callable[[], float],
+    retry_sec: float,
+    name: str,
+    log_prefix: str,
+    timeout_message: str,
+    unreachable_message: str,
+) -> Tuple[Optional[Tuple[int, Dict[str, Any]]], Optional[Dict[str, Any]]]:
+    """POSTs to the bridge, retrying connection errors until `retry_sec` elapses.
+    Returns `((status, reply), None)` on HTTP response or `(None, mcp_error_result)` on failure."""
+    deadline = clock() + retry_sec
+    while True:
+        try:
+            return post(url, body, headers, timeout), None
+        except OrchTimeout:
+            return None, _text(timeout_message, True)
+        except OrchConnectionError as e:
+            if clock() >= deadline:
+                log(f"{log_prefix}: {name} couldn't reach the bridge: {e}")
+                return None, _text(unreachable_message, True)
+            sleep(ORCH_RETRY_INTERVAL_SEC)
+
+
 def orch_call(
     name: str,
     arguments: Optional[Dict[str, Any]],
@@ -669,28 +699,32 @@ def orch_call(
     body = {"tool": name, "args": args, "request_id": request_id}
     headers = {"Authorization": f"Bearer {token}"}
 
-    deadline = clock() + retry_sec
-    while True:
-        try:
-            status, reply = post(url, body, headers, timeout)
-            break
-        except OrchTimeout:
-            return _text(
-                f"The Shadow Cursor app didn't answer {name} within {timeout:g} s; the call may "
-                f"still complete. Retry with request_id {request_id!r} to get its result without "
-                "doing it twice.",
-                True,
-            )
-        except OrchConnectionError as e:
-            if clock() >= deadline:
-                log(f"orchestration: {name} couldn't reach the bridge: {e}")
-                return _text(
-                    f"Couldn't reach the Shadow Cursor app for {name} (request_id {request_id!r}). "
-                    f"Retry the call with request_id {request_id!r}: if it was already carried out, "
-                    "you get its result without doing it twice.",
-                    True,
-                )
-            sleep(ORCH_RETRY_INTERVAL_SEC)
+    response, err = _post_with_retry(
+        url,
+        body,
+        headers,
+        timeout,
+        post=post,
+        sleep=sleep,
+        clock=clock,
+        retry_sec=retry_sec,
+        name=name,
+        log_prefix="orchestration",
+        timeout_message=(
+            f"The Shadow Cursor app didn't answer {name} within {timeout:g} s; the call may "
+            f"still complete. Retry with request_id {request_id!r} to get its result without "
+            "doing it twice."
+        ),
+        unreachable_message=(
+            f"Couldn't reach the Shadow Cursor app for {name} (request_id {request_id!r}). "
+            f"Retry the call with request_id {request_id!r}: if it was already carried out, "
+            "you get its result without doing it twice."
+        ),
+    )
+    if err is not None:
+        return err
+    assert response is not None
+    status, reply = response
 
     if status == 200 and reply.get("ok"):
         return _text(json.dumps(reply.get("result", {}), indent=2, ensure_ascii=False), False)
@@ -728,18 +762,24 @@ def mm_call(
     body = {"tool": name, "args": args}
     headers = {"Authorization": f"Bearer {token}"}
 
-    deadline = clock() + retry_sec
-    while True:
-        try:
-            status, reply = post(url, body, headers, timeout)
-            break
-        except OrchTimeout:
-            return _text(f"The Shadow Cursor app didn't answer {name} within {timeout:g} s. The call timed out.", True)
-        except OrchConnectionError as e:
-            if clock() >= deadline:
-                log(f"middleman: {name} couldn't reach the bridge: {e}")
-                return _text(f"Couldn't reach the Shadow Cursor app for {name}. Try the call again.", True)
-            sleep(ORCH_RETRY_INTERVAL_SEC)
+    response, err = _post_with_retry(
+        url,
+        body,
+        headers,
+        timeout,
+        post=post,
+        sleep=sleep,
+        clock=clock,
+        retry_sec=retry_sec,
+        name=name,
+        log_prefix="middleman",
+        timeout_message=f"The Shadow Cursor app didn't answer {name} within {timeout:g} s. The call timed out.",
+        unreachable_message=f"Couldn't reach the Shadow Cursor app for {name}. Try the call again.",
+    )
+    if err is not None:
+        return err
+    assert response is not None
+    status, reply = response
 
     if status == 200 and reply.get("ok"):
         res = reply.get("result", {})

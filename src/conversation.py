@@ -131,12 +131,9 @@ def _describe_overlay_command(command: dict[str, Any]) -> str:
     return str(action)
 
 
-def exchange_from_store(
+def _store_prompt_metadata(
     store_exchange: conversation_store.Exchange,
-    target: str = "frontline",
-) -> Exchange:
-    """Converts a `conversation_store.Exchange` row group into a conversation `Exchange`."""
-    effective_target = store_exchange.role or target
+) -> tuple[str, str, bool, float, int | None]:
     prompt_entry = store_exchange.prompt
     prompt_text = prompt_entry.text if prompt_entry is not None else ""
     surface = (
@@ -145,15 +142,12 @@ def exchange_from_store(
         else "capsule"
     )
     has_screenshot = bool(prompt_entry.screenshot_path) if prompt_entry is not None else False
-    submitted_at = (
-        _parse_iso_timestamp(prompt_entry.ts)
-        if prompt_entry is not None
-        else (
-            _parse_iso_timestamp(store_exchange.entries[0].ts)
-            if store_exchange.entries
-            else 0.0
-        )
-    )
+    if prompt_entry is not None:
+        submitted_at = _parse_iso_timestamp(prompt_entry.ts)
+    elif store_exchange.entries:
+        submitted_at = _parse_iso_timestamp(store_exchange.entries[0].ts)
+    else:
+        submitted_at = 0.0
 
     all_entries: list[conversation_store.Entry] = []
     if prompt_entry is not None:
@@ -161,165 +155,236 @@ def exchange_from_store(
     all_entries.extend(store_exchange.entries)
     seqs = [e.seq for e in all_entries if e.seq is not None]
     first_seq = min(seqs) if seqs else None
+    return prompt_text, surface, has_screenshot, submitted_at, first_seq
 
+
+def _collect_elevation_decisions(
+    entries: list[conversation_store.Entry],
+) -> dict[str, dict[str, Any]]:
+    decisions: dict[str, dict[str, Any]] = {}
+    for entry in entries:
+        if entry.kind != "notice" or not isinstance(entry.data, dict):
+            continue
+        dec = entry.data.get("elevation_decision")
+        if isinstance(dec, dict) and "id" in dec:
+            decisions[str(dec["id"])] = dec
+    return decisions
+
+
+def _resolve_elevation_decision(
+    elev_id: str,
+    elevation_decisions: dict[str, dict[str, Any]],
+) -> tuple[str, str]:
+    dec = elevation_decisions.get(elev_id)
+    if dec is None:
+        return "expired", ""
+    decision = dec.get("decision")
+    if decision == "approved":
+        res = dec.get("result", {})
+        elev_result = describe_hand_off(res) if isinstance(res, dict) else ""
+        if isinstance(res, dict) and ("refused" in res or res.get("unavailable")):
+            return "refused", elev_result
+        return "approved", elev_result
+    if decision == "declined":
+        return "declined", ""
+    return "expired", ""
+
+
+def _store_elevation_part(
+    entry: conversation_store.Entry,
+    data: dict[str, Any],
+    elevation_decisions: dict[str, dict[str, Any]],
+) -> Part:
+    raw_elev = data.get("elevation")
+    elev_dict = raw_elev if isinstance(raw_elev, dict) else {}
+    elev_state, elev_result = _resolve_elevation_decision(
+        str(elev_dict.get("id", "")), elevation_decisions
+    )
+    elev_dict["state"] = elev_state
+    elev_dict["result_text"] = elev_result
+    return Part(
+        kind="elevation",
+        agent="middleman",
+        form=entry.form,
+        shown_on=entry.shown_on,
+        text=elev_dict.get("goal", "") or (entry.text or ""),
+        note=str(elev_dict.get("notes") or ""),
+        duration_sec=entry.duration_sec,
+        data=data,
+        state=elev_state,
+        result_text=elev_result,
+    )
+
+
+def _store_artifact_part(entry: conversation_store.Entry, data: dict[str, Any]) -> Part:
+    raw_art = data.get("artifact")
+    art_dict = raw_art if isinstance(raw_art, dict) else {}
+    return Part(
+        kind="artifact",
+        agent="middleman",
+        form=entry.form,
+        shown_on=entry.shown_on,
+        text=art_dict.get("title", "") or (entry.text or ""),
+        note="",
+        duration_sec=entry.duration_sec,
+        data=data,
+    )
+
+
+def _is_tags_only_reply(
+    entry: conversation_store.Entry, data: dict[str, Any] | None
+) -> bool:
+    if entry.kind != "reply" or data is None:
+        return False
+    if "display_text" not in data or data.get("display_text") != "":
+        return False
+    tags = data.get("tags")
+    return bool(data.get("overlay_commands") or (isinstance(tags, dict) and tags.get("found_tag")))
+
+
+def _reply_or_error_state(
+    kind: str, data: dict[str, Any] | None
+) -> str:
+    raw_outcome = data.get("outcome") if data is not None else None
+    if isinstance(raw_outcome, str) and raw_outcome in EXCHANGE_STATES:
+        return raw_outcome
+    return "answered" if kind == "reply" else "error"
+
+
+def _store_reply_or_error_part(
+    entry: conversation_store.Entry,
+    data: dict[str, Any] | None,
+    effective_target: str,
+    surface: str,
+) -> tuple[Part, str]:
+    form = (entry.form or "short") if entry.kind == "reply" else None
+    shown_on = entry.shown_on
+    if shown_on is None and (entry.agent == "frontline" or entry.agent is None):
+        shown_on = "panel" if surface == "hud" else "card"
+    part_text = entry.text
+    note = data["note"] if data is not None and isinstance(data.get("note"), str) else ""
+    if _is_tags_only_reply(entry, data):
+        part_text = ""
+        raw_commands = data.get("overlay_commands") if data is not None else None
+        if not note and isinstance(raw_commands, list):
+            note = ", ".join(
+                _describe_overlay_command(cmd)
+                for cmd in raw_commands
+                if isinstance(cmd, dict)
+            )
+    part = Part(
+        kind=entry.kind,
+        agent=entry.agent or effective_target,
+        form=form,
+        shown_on=shown_on,
+        text=part_text,
+        note=note,
+        duration_sec=entry.duration_sec,
+        data=data,
+    )
+    return part, _reply_or_error_state(entry.kind, data)
+
+
+def _entry_to_store_part(
+    entry: conversation_store.Entry,
+    data: dict[str, Any] | None,
+    effective_target: str,
+    surface: str,
+    elevation_decisions: dict[str, dict[str, Any]],
+) -> tuple[Part | None, str | None]:
+    if entry.kind == "notice" and data is not None:
+        if "elevation_decision" in data:
+            return None, None
+        if "elevation" in data:
+            return _store_elevation_part(entry, data, elevation_decisions), None
+        if "artifact" in data:
+            return _store_artifact_part(entry, data), None
+    if entry.kind in ("thought", "tool", "notice"):
+        return (
+            Part(
+                kind=entry.kind,
+                agent=entry.agent or effective_target,
+                form=entry.form,
+                shown_on=entry.shown_on,
+                text=entry.text or "",
+                note="",
+                duration_sec=entry.duration_sec,
+                data=data,
+            ),
+            None,
+        )
+    if entry.kind in ("reply", "error"):
+        return _store_reply_or_error_part(entry, data, effective_target, surface)
+    return None, None
+
+
+def _update_engine_and_prompt(
+    data: dict[str, Any] | None, engine: str, prompt_text: str
+) -> tuple[str, str]:
+    if data is None:
+        return engine, prompt_text
+    raw_engine = data.get("engine")
+    if isinstance(raw_engine, str) and raw_engine and not engine:
+        engine = raw_engine
+    if not prompt_text and isinstance(data.get("prompt"), str):
+        prompt_text = data["prompt"]
+    return engine, prompt_text
+
+
+def _prompt_engine_fallback(
+    prompt_entry: conversation_store.Entry | None, engine: str
+) -> str:
+    if engine or prompt_entry is None or not isinstance(prompt_entry.data, dict):
+        return engine
+    raw_engine = prompt_entry.data.get("engine")
+    return raw_engine if isinstance(raw_engine, str) else engine
+
+
+def _no_answer_part(effective_target: str, surface: str) -> Part:
+    shown_on = ("panel" if surface == "hud" else "card") if effective_target == "frontline" else "panel"
+    return Part(
+        kind="error",
+        agent=effective_target,
+        shown_on=shown_on,
+        text=NO_ANSWER_RECORDED_TEXT,
+    )
+
+
+def exchange_from_store(
+    store_exchange: conversation_store.Exchange,
+    target: str = "frontline",
+) -> Exchange:
+    """Converts a `conversation_store.Exchange` row group into a conversation `Exchange`."""
+    effective_target = store_exchange.role or target
+    prompt_entry = store_exchange.prompt
+    prompt_text, surface, has_screenshot, submitted_at, first_seq = _store_prompt_metadata(
+        store_exchange
+    )
     parts: list[Part] = []
     engine = ""
     state = "queued"
-
-    elevation_decisions: dict[str, dict[str, Any]] = {}
-    for entry in store_exchange.entries:
-        if entry.kind == "notice" and isinstance(entry.data, dict) and "elevation_decision" in entry.data:
-            dec = entry.data["elevation_decision"]
-            if isinstance(dec, dict) and "id" in dec:
-                elevation_decisions[str(dec["id"])] = dec
+    elevation_decisions = _collect_elevation_decisions(store_exchange.entries)
 
     for entry in store_exchange.entries:
         if entry.kind == "status":
             continue
-
         data = entry.data if isinstance(entry.data, dict) else None
-        if data is not None:
-            raw_engine = data.get("engine")
-            if isinstance(raw_engine, str) and raw_engine and not engine:
-                engine = raw_engine
-            if not prompt_text and isinstance(data.get("prompt"), str):
-                prompt_text = data["prompt"]
+        engine, prompt_text = _update_engine_and_prompt(data, engine, prompt_text)
+        part, new_state = _entry_to_store_part(
+            entry, data, effective_target, surface, elevation_decisions
+        )
+        if part is not None:
+            parts.append(part)
+        if new_state is not None:
+            state = new_state
 
-        if entry.kind == "notice" and data is not None and "elevation_decision" in data:
-            continue
-
-        if entry.kind == "notice" and data is not None and "elevation" in data:
-            elev_dict = data.get("elevation") if isinstance(data.get("elevation"), dict) else {}
-            elev_id = str(elev_dict.get("id", ""))
-            dec = elevation_decisions.get(elev_id)
-            if dec is not None:
-                decision = dec.get("decision")
-                if decision == "approved":
-                    elev_state = "approved"
-                    res = dec.get("result", {})
-                    elev_result = describe_hand_off(res) if isinstance(res, dict) else ""
-                    if isinstance(res, dict) and ("refused" in res or res.get("unavailable")):
-                        elev_state = "refused"
-                elif decision == "declined":
-                    elev_state = "declined"
-                    elev_result = ""
-                else:
-                    elev_state = "expired"
-                    elev_result = ""
-            else:
-                elev_state = "expired"
-                elev_result = ""
-
-            elev_dict["state"] = elev_state
-            elev_dict["result_text"] = elev_result
-
-            parts.append(
-                Part(
-                    kind="elevation",
-                    agent="middleman",
-                    form=entry.form,
-                    shown_on=entry.shown_on,
-                    text=elev_dict.get("goal", "") or (entry.text or ""),
-                    note=str(elev_dict.get("notes") or ""),
-                    duration_sec=entry.duration_sec,
-                    data=data,
-                    state=elev_state,
-                    result_text=elev_result,
-                )
-            )
-        elif entry.kind == "notice" and data is not None and "artifact" in data:
-            art_dict = data.get("artifact") if isinstance(data.get("artifact"), dict) else {}
-            parts.append(
-                Part(
-                    kind="artifact",
-                    agent="middleman",
-                    form=entry.form,
-                    shown_on=entry.shown_on,
-                    text=art_dict.get("title", "") or (entry.text or ""),
-                    note="",
-                    duration_sec=entry.duration_sec,
-                    data=data,
-                )
-            )
-        elif entry.kind in ("thought", "tool", "notice"):
-            parts.append(
-                Part(
-                    kind=entry.kind,
-                    agent=entry.agent or effective_target,
-                    form=entry.form,
-                    shown_on=entry.shown_on,
-                    text=entry.text or "",
-                    note="",
-                    duration_sec=entry.duration_sec,
-                    data=data,
-                )
-            )
-        elif entry.kind in ("reply", "error"):
-            form = (entry.form or "short") if entry.kind == "reply" else None
-            shown_on = entry.shown_on
-            if shown_on is None and (entry.agent == "frontline" or entry.agent is None):
-                shown_on = "panel" if surface == "hud" else "card"
-            part_text = entry.text
-            note = (
-                data["note"]
-                if data is not None and isinstance(data.get("note"), str)
-                else ""
-            )
-            if (
-                entry.kind == "reply"
-                and isinstance(data, dict)
-                and "display_text" in data
-                and data.get("display_text") == ""
-                and (
-                    data.get("overlay_commands")
-                    or (isinstance(data.get("tags"), dict) and data["tags"].get("found_tag"))
-                )
-            ):
-                part_text = ""
-                raw_commands = data.get("overlay_commands")
-                if not note and isinstance(raw_commands, list):
-                    note = ", ".join(
-                        _describe_overlay_command(cmd)
-                        for cmd in raw_commands
-                        if isinstance(cmd, dict)
-                    )
-            parts.append(
-                Part(
-                    kind=entry.kind,
-                    agent=entry.agent or effective_target,
-                    form=form,
-                    shown_on=shown_on,
-                    text=part_text,
-                    note=note,
-                    duration_sec=entry.duration_sec,
-                    data=data,
-                )
-            )
-            raw_outcome = data.get("outcome") if data is not None else None
-            if isinstance(raw_outcome, str) and raw_outcome in EXCHANGE_STATES:
-                state = raw_outcome
-            elif entry.kind == "reply":
-                state = "answered"
-            else:
-                state = "error"
-
-    if not engine and prompt_entry is not None and isinstance(prompt_entry.data, dict):
-        raw_engine = prompt_entry.data.get("engine")
-        if isinstance(raw_engine, str):
-            engine = raw_engine
+    engine = _prompt_engine_fallback(prompt_entry, engine)
 
     # A prompt with no reply and no error: the exchange was cut short (a crash) and nothing will
     # ever finish it, so it is shown as ended rather than "queued" forever (#063 MM4, decision 3).
     # `Thread._on_load_finished` never lets this replace an exchange the thread already holds.
     if prompt_entry is not None and not any(p.kind in ("reply", "error") for p in parts):
-        parts.append(
-            Part(
-                kind="error",
-                agent=effective_target,
-                shown_on=("panel" if surface == "hud" else "card") if effective_target == "frontline" else "panel",
-                text=NO_ANSWER_RECORDED_TEXT,
-            )
-        )
+        parts.append(_no_answer_part(effective_target, surface))
         state = "error"
 
     return Exchange(
@@ -491,6 +556,19 @@ class Thread(QObject):
         ex.status = text
         self.exchange_updated.emit(ex.exchange_id)
 
+    def _finish_exchange(self, context: Any) -> Exchange | None:
+        if context is None:
+            return None
+        exchange_id = getattr(context, "exchange_id", None)
+        if not isinstance(exchange_id, str):
+            return None
+        ex = self._by_id.get(exchange_id)
+        if ex is None:
+            return None
+        if ex.engine and self._running_by_engine.get((ex.target, ex.engine)) == ex.exchange_id:
+            self._running_by_engine.pop((ex.target, ex.engine), None)
+        return ex
+
     def add_reply(
         self,
         context: Any,
@@ -501,16 +579,9 @@ class Thread(QObject):
         duration_sec: float | None = None,
     ) -> None:
         """Appends a short reply part, sets state to `'answered'`, and clears the live status."""
-        if context is None:
-            return
-        exchange_id = getattr(context, "exchange_id", None)
-        if not isinstance(exchange_id, str):
-            return
-        ex = self._by_id.get(exchange_id)
+        ex = self._finish_exchange(context)
         if ex is None:
             return
-        if ex.engine and self._running_by_engine.get((ex.target, ex.engine)) == ex.exchange_id:
-            self._running_by_engine.pop((ex.target, ex.engine), None)
         reply_part = Part(
             kind="reply",
             agent=ex.target,
@@ -539,16 +610,9 @@ class Thread(QObject):
         outcome: str | None = None,
     ) -> None:
         """Appends an error part and sets state to `'cancelled'` or `'error'`."""
-        if context is None:
-            return
-        exchange_id = getattr(context, "exchange_id", None)
-        if not isinstance(exchange_id, str):
-            return
-        ex = self._by_id.get(exchange_id)
+        ex = self._finish_exchange(context)
         if ex is None:
             return
-        if ex.engine and self._running_by_engine.get((ex.target, ex.engine)) == ex.exchange_id:
-            self._running_by_engine.pop((ex.target, ex.engine), None)
         effective_outcome = outcome or getattr(context, "outcome", None)
         ex.parts.append(
             Part(
@@ -868,41 +932,29 @@ class Conversations(QObject):
         if self.runs_root is not None:
             root = self.runs_root
             if target == "timeline":
-                def _reader(
-                    before_seq: int | None,
-                    limit: int,
-                    _root: str | Path = root,
-                ) -> list[conversation_store.Exchange]:
-                    return conversation_store.exchanges(
-                        timeline=True,
-                        before_seq=before_seq,
-                        limit=limit,
-                        runs_root=_root,
-                    )
+                query_kwargs: dict[str, Any] = {"timeline": True}
+            elif target in conversation_store.ROLES:
+                query_kwargs = {"role": target}
+            else:
+                return None, None
 
-                def _closer(_root: str | Path = root) -> None:
-                    ledger.close_connections(_root)
+            def _reader(
+                before_seq: int | None,
+                limit: int,
+                _kwargs: dict[str, Any] = query_kwargs,
+                _root: str | Path = root,
+            ) -> list[conversation_store.Exchange]:
+                return conversation_store.exchanges(
+                    **_kwargs,
+                    before_seq=before_seq,
+                    limit=limit,
+                    runs_root=_root,
+                )
 
-                return _reader, _closer
+            def _closer(_root: str | Path = root) -> None:
+                ledger.close_connections(_root)
 
-            if target in conversation_store.ROLES:
-                def _reader(
-                    before_seq: int | None,
-                    limit: int,
-                    _role: str = target,
-                    _root: str | Path = root,
-                ) -> list[conversation_store.Exchange]:
-                    return conversation_store.exchanges(
-                        role=_role,
-                        before_seq=before_seq,
-                        limit=limit,
-                        runs_root=_root,
-                    )
-
-                def _closer(_root: str | Path = root) -> None:
-                    ledger.close_connections(_root)
-
-                return _reader, _closer
+            return _reader, _closer
 
         return None, None
 

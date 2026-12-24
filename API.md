@@ -222,6 +222,6 @@ Returns overlay health, screen bounds, and current mode.
     "width": 1920,
     "height": 1080
   },
-  "version": "0.2.1"
+  "version": "0.2.2"
 }
 ```

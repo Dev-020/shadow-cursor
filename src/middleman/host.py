@@ -472,30 +472,26 @@ class MiddlemanHost:
         if timer is not None:
             timer.start()
 
+    def _early_fire_rearm_locked(self, since: float, timeout_sec: float, callback: Callable[[], None]):
+        remaining = float(timeout_sec) - (self._clock() - since)
+        if remaining > 0.001:  # the timer fired early: wait out the rest
+            return self._timer_factory(remaining, callback)
+        return None
+
     def _on_start_timeout(self, generation: int) -> None:
         rearm = None
         with self._lock:
             if self._closed or not self._current(generation) or self._ready:
                 return
-            remaining = float(self._config.start_timeout_sec) - (self._clock() - self._start_since)
-            if remaining > 0.001:  # the timer fired early: wait out the rest
-                rearm = self._timer_factory(remaining, lambda: self._on_start_timeout(generation))
+            rearm = self._early_fire_rearm_locked(
+                self._start_since, self._config.start_timeout_sec, lambda: self._on_start_timeout(generation))
+            if rearm is not None:
                 self._start_timer = rearm
             else:
-                session = self._session
-                self._session = None
-                self._ready = False
-                dropped = list(self._pending)
-                self._running = None
-                self._pending.clear()
-                timers = self._take_session_timers_locked()
-                token = self._take_token_locked()
-                self._queue_locked("on_session_ended", "start timeout")
                 seconds = f"{float(self._config.start_timeout_sec):g}"
                 error = (f"The middle-man's engine didn't start within {seconds} seconds, so the prompt "
                          f"wasn't answered. Try again.")
-                for context in dropped:
-                    self._queue_locked("on_turn_ended", context, None, error)
+                session, timers, token, _ = self._clear_session_locked("start timeout", error)
         if rearm is not None:
             rearm.start()
             return
@@ -624,23 +620,27 @@ class MiddlemanHost:
         self._pump()
         self._drain()
 
+    def _clear_session_locked(self, reason: str, error: str) -> tuple:
+        session = self._session
+        self._session = None
+        self._ready = False
+        dropped = ([self._running] if self._running is not None else []) + list(self._pending)
+        self._running = None
+        self._elevation_proposed_in_turn = False
+        self._pending.clear()
+        timers = self._take_session_timers_locked()
+        token = self._take_token_locked()
+        self._queue_locked("on_session_ended", reason)
+        for context in dropped:
+            self._queue_locked("on_turn_ended", context, None, error)
+        return session, timers, token, len(dropped)
+
     def _on_session_lost(self, generation: int, reason: str) -> None:
         with self._lock:
             if not self._current(generation):
                 return
-            session = self._session
-            self._session = None
-            self._ready = False
-            dropped = ([self._running] if self._running is not None else []) + list(self._pending)
-            self._running = None
-            self._elevation_proposed_in_turn = False
-            self._pending.clear()
-            timers = self._take_session_timers_locked()
-            token = self._take_token_locked()
-            self._queue_locked("on_session_ended", reason)
             error = REASON_TEXT.get(reason, f"The middle-man's session ended ({reason}).")
-            for context in dropped:
-                self._queue_locked("on_turn_ended", context, None, error)
+            session, timers, token, _ = self._clear_session_locked(reason, error)
         self._close_token(token)
         self._cancel_timers(timers)
         self._stop_session(session)
@@ -650,25 +650,14 @@ class MiddlemanHost:
 
     def _end_session(self, reason: str, error: str) -> int:
         with self._lock:
-            session = self._session
-            if session is None:
+            if self._session is None:
                 return 0
-            self._session = None
-            self._ready = False
-            dropped = ([self._running] if self._running is not None else []) + list(self._pending)
-            self._running = None
-            self._elevation_proposed_in_turn = False
-            self._pending.clear()
-            timers = self._take_session_timers_locked()
-            token = self._take_token_locked()
-            self._queue_locked("on_session_ended", reason)
-            for context in dropped:
-                self._queue_locked("on_turn_ended", context, None, error)
+            session, timers, token, dropped_count = self._clear_session_locked(reason, error)
         self._close_token(token)
         self._cancel_timers(timers)
         self._stop_session(session)
         self._drain()
-        return len(dropped)
+        return dropped_count
 
     @staticmethod
     def _stop_session(session) -> None:
@@ -705,6 +694,14 @@ class MiddlemanHost:
         turn of that session (dropped when the session is stale or no turn is running)."""
         self._on_turn_event(generation, "on_denial", tool, detail)
 
+    def _refuse_look(self, generation: int, context, refusal: str) -> dict:
+        with self._lock:
+            if not (self._current(generation) and self._running is context):
+                return {"refused": "No question is being answered, so no screenshot was taken."}
+            self._queue_locked("on_look", context, None, refusal)
+        self._drain()
+        return {"refused": refusal}
+
     def _do_look(self, generation: int, engine: str) -> dict:
         """The host's callable for the `look` tool (#063 MM5b, decisions 2, 4, 8)."""
         with self._lock:
@@ -714,12 +711,7 @@ class MiddlemanHost:
 
         if self._config.look_requires_toggle and context.capture is None:
             refusal = "The user hasn't allowed screenshots for this question. Ask them to turn the HUD's camera on and ask again."
-            with self._lock:
-                if not (self._current(generation) and self._running is context):
-                    return {"refused": "No question is being answered, so no screenshot was taken."}
-                self._queue_locked("on_look", context, None, refusal)
-            self._drain()
-            return {"refused": refusal}
+            return self._refuse_look(generation, context, refusal)
 
         adapter = get_adapter(engine)
         folder = adapter.capture_folder(self._engine_config)
@@ -735,13 +727,7 @@ class MiddlemanHost:
             if capture is None:
                 raise ValueError("no screenshot captured")
         except Exception as e:
-            refusal = f"The screenshot failed: {e}"
-            with self._lock:
-                if not (self._current(generation) and self._running is context):
-                    return {"refused": "No question is being answered, so no screenshot was taken."}
-                self._queue_locked("on_look", context, None, refusal)
-            self._drain()
-            return {"refused": refusal}
+            return self._refuse_look(generation, context, f"The screenshot failed: {e}")
 
         with self._lock:
             if not (self._current(generation) and self._running is context):
@@ -817,6 +803,18 @@ class MiddlemanHost:
             "note": "The user sees a card and decides. Nothing has started. Say in your answer what you proposed and that it waits for their approval.",
         }
 
+    def _publish_artifact(self, generation: int, context, record) -> dict:
+        with self._lock:
+            if not (self._current(generation) and self._running is context):
+                return {"refused": "No question is being answered, so nothing was written."}
+            self._queue_locked("on_artifact", context, record)
+        self._drain()
+        return {
+            "artifact_id": record.artifact_id,
+            "title": record.title,
+            "version": record.version,
+        }
+
     def _do_artifacts(self, generation: int, tool: str, args: dict) -> dict:
         """The host's callable for artifact tools (#063 MM11, decisions 7, 8)."""
         with self._lock:
@@ -833,84 +831,40 @@ class MiddlemanHost:
 
         try:
             if tool == "create_artifact":
-                title = args.get("title", "")
-                content = args.get("content", "")
                 record = store.create(
-                    title,
-                    content,
+                    args.get("title", ""),
+                    args.get("content", ""),
                     exchange_id=exchange_id,
                     session_id=session_id,
                 )
-                with self._lock:
-                    if not (self._current(generation) and self._running is context):
-                        return {"refused": "No question is being answered, so nothing was written."}
-                    self._queue_locked("on_artifact", context, record)
-                self._drain()
-                return {
-                    "artifact_id": record.artifact_id,
-                    "title": record.title,
-                    "version": record.version,
-                }
+                return self._publish_artifact(generation, context, record)
 
             elif tool == "update_artifact":
-                artifact_id = args.get("artifact_id", "")
-                content = args.get("content", "")
                 record = store.update(
-                    artifact_id,
-                    content,
+                    args.get("artifact_id", ""),
+                    args.get("content", ""),
                     exchange_id=exchange_id,
                     session_id=session_id,
                 )
-                with self._lock:
-                    if not (self._current(generation) and self._running is context):
-                        return {"refused": "No question is being answered, so nothing was written."}
-                    self._queue_locked("on_artifact", context, record)
-                self._drain()
-                return {
-                    "artifact_id": record.artifact_id,
-                    "title": record.title,
-                    "version": record.version,
-                }
+                return self._publish_artifact(generation, context, record)
 
             elif tool == "create_figure":
-                title = args.get("title", "")
-                spec = args.get("spec", {})
                 record = store.create_figure(
-                    title,
-                    spec,
+                    args.get("title", ""),
+                    args.get("spec", {}),
                     exchange_id=exchange_id,
                     session_id=session_id,
                 )
-                with self._lock:
-                    if not (self._current(generation) and self._running is context):
-                        return {"refused": "No question is being answered, so nothing was written."}
-                    self._queue_locked("on_artifact", context, record)
-                self._drain()
-                return {
-                    "artifact_id": record.artifact_id,
-                    "title": record.title,
-                    "version": record.version,
-                }
+                return self._publish_artifact(generation, context, record)
 
             elif tool == "update_figure":
-                artifact_id = args.get("artifact_id", "")
-                spec = args.get("spec", {})
                 record = store.update_figure(
-                    artifact_id,
-                    spec,
+                    args.get("artifact_id", ""),
+                    args.get("spec", {}),
                     exchange_id=exchange_id,
                     session_id=session_id,
                 )
-                with self._lock:
-                    if not (self._current(generation) and self._running is context):
-                        return {"refused": "No question is being answered, so nothing was written."}
-                    self._queue_locked("on_artifact", context, record)
-                self._drain()
-                return {
-                    "artifact_id": record.artifact_id,
-                    "title": record.title,
-                    "version": record.version,
-                }
+                return self._publish_artifact(generation, context, record)
 
             elif tool == "list_artifacts":
                 limit = args.get("limit", 20)
@@ -1019,9 +973,9 @@ class MiddlemanHost:
             if (self._closed or token != self._idle_token or self._session is None
                     or self._running is not None or self._pending):
                 return
-            remaining = float(self._config.idle_stop_sec) - (self._clock() - self._idle_since)
-            if remaining > 0.001:  # the timer fired early: wait out the rest
-                rearm = self._timer_factory(remaining, lambda: self._on_idle(token))
+            rearm = self._early_fire_rearm_locked(
+                self._idle_since, self._config.idle_stop_sec, lambda: self._on_idle(token))
+            if rearm is not None:
                 self._idle_timer = rearm
             else:
                 session = self._session

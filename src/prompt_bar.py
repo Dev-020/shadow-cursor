@@ -22,7 +22,7 @@ import win32gui
 import win32con
 import ctypes
 import ctypes.wintypes
-from typing import Optional, Any, Callable
+from typing import Optional, Any, Callable, Iterable
 
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QPoint, QRectF, QPropertyAnimation, QEvent
 from PyQt6.QtWidgets import (
@@ -44,11 +44,7 @@ from src.theme import (
     BORDER_WIDTH_FOCUS,
     BORDER_WIDTH_HAIRLINE,
     COLOR_ACCENT_BASE,
-    COLOR_ACCENT_LINE_MID,
-    COLOR_ACCENT_PRESSED,
     COLOR_ACCENT_STRONG,
-    COLOR_ACCENT_TINT,
-    COLOR_ACCENT_TINT_STRONG,
     COLOR_ACCENT_WASH,
     COLOR_FILL_HOVER,
     COLOR_FILL_PRESSED,
@@ -56,11 +52,7 @@ from src.theme import (
     COLOR_LINE_DEFAULT,
     COLOR_SELECTION,
     COLOR_STATUS_SUCCESS_BASE,
-    COLOR_STATUS_SUCCESS_LINE,
-    COLOR_STATUS_SUCCESS_TINT,
     COLOR_STATUS_WARNING_BASE,
-    COLOR_STATUS_WARNING_LINE,
-    COLOR_STATUS_WARNING_TINT,
     COLOR_SURFACE_GLASS,
     COLOR_TEXT_MUTED,
     COLOR_TEXT_PRIMARY,
@@ -76,7 +68,6 @@ from src.theme import (
     FONT_SIZE_MD,
     FONT_SIZE_SM,
     FONT_SIZE_XL,
-    FONT_WEIGHT_STRONG,
     OPACITY_BUBBLE,
     OPACITY_DISABLED,
     OPACITY_GLASS,
@@ -124,7 +115,7 @@ def _with_alpha(color_css: str, scale: float) -> str:
     return f"rgba({qc.red()}, {qc.green()}, {qc.blue()}, {a:.3f})"
 from src.conversation import Conversations, Part
 from src.exchange_parts import draw_camera_glyph, format_duration, format_part_header, ExchangeHeader, make_part_meta_label
-from src.focus_tracker import get_focus_tracker, restore_target
+from src.focus_tracker import get_focus_tracker, give_focus_back
 from src.capsule_presence import (
     CapsulePresence,
     STATE_FADING,
@@ -144,10 +135,64 @@ from src.orchestration.orchestrator import (
 )
 from src.pointing import ScreenCapture, build_overlay_commands, coordinate_grid_for, parse_reply_tags
 from src.screen_capture import capture_cursor_monitor_to_file
+from src.screen_rects import monitor_rect_for_point
 from src.transcript import (OUTCOME_ANSWERED, OUTCOME_CANCELLED, OUTCOME_ERROR,
-                            TranscriptRecorder, TurnRecord)
+                            TranscriptRecorder, TurnRecord, log_once)
 from src.win32_window import apply_stacking, get_virtual_screen_geometry, exclude_from_screen_capture
 from src.zorder import WindowStack
+
+
+def collect_widget_hwnds(widgets: Iterable[Any], *, log_prefix: str) -> set[int]:
+    """Returns native HWNDs for all created widgets in `widgets` without forcing handle creation."""
+    hwnds: set[int] = set()
+    for widget in widgets:
+        if widget is not None and hasattr(widget, "winId"):
+            try:
+                if hasattr(widget, "testAttribute") and not widget.testAttribute(
+                    Qt.WidgetAttribute.WA_WState_Created
+                ):
+                    continue
+                h = int(widget.winId())
+                if h:
+                    hwnds.add(h)
+            except Exception as e:
+                log_once(f"{log_prefix} winId failed ({type(e).__name__})")
+    return hwnds
+
+
+def begin_widget_resize(
+    widget: QWidget,
+    edge: str,
+    local_pos: QPoint,
+    global_pos: QPoint,
+) -> None:
+    """Initializes drag-resize state fields on `widget`."""
+    widget._resize_edge = edge
+    widget._resize_start_local = local_pos
+    widget._resize_start_global = global_pos
+    widget._resize_start_rect = (
+        int(widget.x()),
+        int(widget.y()),
+        int(widget.width()),
+        int(widget.height()),
+    )
+
+
+def _sync_leash_position(
+    leash_state: CapsuleLeashState,
+    x: float,
+    y: float,
+    *,
+    reset_typing: bool = False,
+) -> None:
+    leash_state.current_x = float(x)
+    leash_state.current_y = float(y)
+    leash_state.target_x = float(x)
+    leash_state.target_y = float(y)
+    if reset_typing:
+        leash_state.last_typing_time = 0.0
+        leash_state.is_moving = False
+
 
 def engine_header(name: str) -> tuple[str, str]:
     """Return (header, header_color) for an engine name, read live from ENGINE_CONFIG."""
@@ -384,11 +429,13 @@ class ResponseCard(QWidget):
             return
         try:
             cur_x, cur_y = win32gui.GetCursorPos()
-        except Exception:
+        except Exception as e:
+            log_once(f"prompt_bar: ResponseCard._on_leash_tick GetCursorPos failed ({type(e).__name__})")
             return
         try:
             vx, vy, vw, vh = get_virtual_screen_geometry()
-        except Exception:
+        except Exception as e:
+            log_once(f"prompt_bar: ResponseCard._on_leash_tick geometry failed ({type(e).__name__})")
             return
         new_x, new_y = update_leash_position(
             self.leash_state,
@@ -508,8 +555,8 @@ class ResponseCard(QWidget):
                 vx, vy, vw, vh = get_virtual_screen_geometry()
                 if vh > 0:
                     max_h = min(max_h, int(vh * 0.7))
-            except Exception:
-                pass
+            except Exception as e:
+                log_once(f"prompt_bar: ResponseCard._recompute_height geometry failed ({type(e).__name__})")
 
             if needed_h <= max_h:
                 self.scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -529,8 +576,8 @@ class ResponseCard(QWidget):
                     if self.is_capsule_mode:
                         self.leash_state.current_y = float(new_y)
                         self.leash_state.target_y = float(new_y)
-            except Exception:
-                pass
+            except Exception as e:
+                log_once(f"prompt_bar: ResponseCard._recompute_height clamp failed ({type(e).__name__})")
         finally:
             self._recomputing_height = False
 
@@ -592,10 +639,7 @@ class ResponseCard(QWidget):
         self.show()
         if self.is_capsule_mode:
             if self.leash_state.current_x == 0.0 and self.leash_state.current_y == 0.0:
-                self.leash_state.current_x = float(self.x())
-                self.leash_state.current_y = float(self.y())
-                self.leash_state.target_x = float(self.x())
-                self.leash_state.target_y = float(self.y())
+                _sync_leash_position(self.leash_state, self.x(), self.y())
             self.leash_timer.start(16)
         else:
             self.leash_timer.stop()
@@ -750,35 +794,12 @@ class PromptBarContainer(QWidget):
         super().leaveEvent(event)
 
     def paintEvent(self, event) -> None:
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        w = float(self.width())
-        h = float(self.height())
-        radius = float(CAPSULE_CONFIG.corner_radius)
-
         win = self.window()
         alpha = float(getattr(win, "_presence_alpha", 1.0))
         if alpha <= 0.0:
-            painter.end()
             return
-
-        has_focus = False
-        input_box = getattr(win, "input_box", None)
-        if input_box is not None and input_box.hasFocus():
-            has_focus = True
-
-        disabled = (not self.isEnabled()) or (input_box is not None and not input_box.isEnabled())
-        eff_alpha = alpha * OPACITY_DISABLED if disabled else alpha
-
-        # Surface fill
-        bg_col = palette_qcolor(COLOR_SURFACE_GLASS)
-        bg_col.setAlpha(int(round(OPACITY_GLASS * eff_alpha * 255)))
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QBrush(bg_col))
-        painter.drawRoundedRect(QRectF(0.5, 0.5, w - 1.0, h - 1.0), radius, radius)
-
-        # Border and glow
-        paint_prompt_frame(painter, w, h, radius, focused=has_focus and not disabled, alpha=eff_alpha)
+        painter = QPainter(self)
+        paint_prompt_box(self, painter, radius=float(CAPSULE_CONFIG.corner_radius), alpha=alpha)
         painter.end()
 
 
@@ -855,7 +876,8 @@ def load_capsule_width(path: str | os.PathLike[str]) -> int:
                 return val
             return default_w
         return default_w
-    except Exception:
+    except Exception as e:
+        log_once(f"prompt_bar: load_capsule_width failed ({type(e).__name__})")
         return default_w
 
 
@@ -881,13 +903,14 @@ def save_capsule_width(path: str | os.PathLike[str], width: int) -> bool:
         os.replace(tmp_path, target)
         tmp_path = None
         return True
-    except Exception:
+    except Exception as e:
+        log_once(f"prompt_bar: save_capsule_width failed ({type(e).__name__})")
         if tmp_path is not None:
             try:
                 if os.path.exists(tmp_path):
                     os.remove(tmp_path)
-            except OSError:
-                pass
+            except OSError as rm_err:
+                log_once(f"prompt_bar: save_capsule_width temp cleanup failed ({type(rm_err).__name__})")
         return False
 
 
@@ -978,64 +1001,6 @@ class PromptTextEdit(QPlainTextEdit):
         return self.textCursor().position()
 
 
-_BADGE_STYLES: dict[str, tuple[str, str, str, str, str]] = {
-    # engine_key -> (bg, fg, border, hover_bg, pressed_bg)
-    "agy": (
-        COLOR_ACCENT_TINT,
-        COLOR_ACCENT_BASE,
-        COLOR_ACCENT_LINE_MID,
-        COLOR_ACCENT_TINT_STRONG,
-        COLOR_ACCENT_TINT_STRONG,
-    ),
-    "hermes": (
-        COLOR_STATUS_SUCCESS_TINT,
-        COLOR_STATUS_SUCCESS_BASE,
-        COLOR_STATUS_SUCCESS_LINE,
-        COLOR_ACCENT_TINT,
-        COLOR_ACCENT_TINT_STRONG,
-    ),
-    "pi": (
-        COLOR_ACCENT_TINT,
-        COLOR_ACCENT_BASE,
-        COLOR_ACCENT_LINE_MID,
-        COLOR_ACCENT_TINT_STRONG,
-        COLOR_ACCENT_TINT_STRONG,
-    ),
-    "claude": (
-        COLOR_STATUS_WARNING_TINT,
-        COLOR_STATUS_WARNING_BASE,
-        COLOR_STATUS_WARNING_LINE,
-        COLOR_ACCENT_TINT,
-        COLOR_ACCENT_TINT_STRONG,
-    ),
-}
-
-
-def model_badge_stylesheet(engine_key: str) -> str:
-    """Per-engine non-compact pill stylesheet for `ModelBadgeButton` (#062 H2, F13)."""
-    bg, fg, border, hover_bg, pressed_bg = _BADGE_STYLES.get(engine_key, _BADGE_STYLES["claude"])
-    return (
-        f"QPushButton#ModelBadge {{ "
-        f"background-color: {bg}; "
-        f"color: {fg}; "
-        f"border: {BORDER_WIDTH_HAIRLINE}px solid {border}; "
-        f"border-radius: {RADIUS_MD}px; "
-        f"font-family: {_UI_FONT_CSS}; "
-        f"font-size: {FONT_SIZE_MD}px; "
-        f"font-weight: {FONT_WEIGHT_STRONG}; "
-        f"}} "
-        f"QPushButton#ModelBadge:hover {{ background-color: {hover_bg}; }} "
-        f"QPushButton#ModelBadge:pressed {{ background-color: {pressed_bg}; border-color: {COLOR_ACCENT_PRESSED}; }} "
-        f"QPushButton#ModelBadge:focus {{ border: {BORDER_WIDTH_FOCUS}px solid {COLOR_FOCUS_RING}; }} "
-        f"QPushButton#ModelBadge:disabled {{ "
-        f"background-color: {_with_alpha(bg, OPACITY_DISABLED)}; "
-        f"color: {_with_alpha(fg, OPACITY_DISABLED)}; "
-        f"border-color: {_with_alpha(border, OPACITY_DISABLED)}; "
-        f"}}"
-    )
-
-
-
 def _rgba_tuple(color_css: str) -> tuple[int, int, int, int]:
     qc = palette_qcolor(color_css)
     return (qc.red(), qc.green(), qc.blue(), qc.alpha())
@@ -1100,6 +1065,33 @@ def paint_prompt_frame(
         painter.drawRoundedRect(rect, radius, radius)
 
 
+def paint_prompt_box(
+    widget: QWidget,
+    painter: QPainter,
+    *,
+    radius: float,
+    alpha: float,
+) -> None:
+    """Paints the glass fill, border, and focus glow for `PromptBarContainer` and `HudPromptBox`."""
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    w = float(widget.width())
+    h = float(widget.height())
+
+    win = widget.window()
+    input_box = getattr(win, "input_box", None)
+    has_focus = input_box is not None and input_box.hasFocus()
+    disabled = (not widget.isEnabled()) or (input_box is not None and not input_box.isEnabled())
+    eff_alpha = alpha * OPACITY_DISABLED if disabled else alpha
+
+    bg_col = palette_qcolor(COLOR_SURFACE_GLASS)
+    bg_col.setAlpha(int(round(OPACITY_GLASS * eff_alpha * 255)))
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QBrush(bg_col))
+    painter.drawRoundedRect(QRectF(0.5, 0.5, w - 1.0, h - 1.0), radius, radius)
+
+    paint_prompt_frame(painter, w, h, radius, focused=has_focus and not disabled, alpha=eff_alpha)
+
+
 def _paint_icon_states(
     painter: QPainter,
     w: float,
@@ -1109,7 +1101,7 @@ def _paint_icon_states(
     pressed: bool,
     focused: bool,
     enabled: bool,
-    on: bool,
+    on: bool = False,
 ) -> QColor:
     """Paint spec 7.4 / §7 interaction states for a capsule/HUD icon button and return glyph colour."""
     if enabled and pressed:
@@ -1126,6 +1118,29 @@ def _paint_icon_states(
         painter.drawRoundedRect(QRectF(1.0, 1.0, w - 2.0, h - 2.0), float(RADIUS_MD), float(RADIUS_MD))
     alpha = 1.0 if enabled else OPACITY_DISABLED
     return icon_colour(hovered=enabled and (hovered or pressed), on=on, alpha=alpha)
+
+
+def paint_icon_button(
+    button: QPushButton,
+    painter: QPainter,
+    *,
+    on: bool = False,
+) -> tuple[float, float, QColor]:
+    """Enables antialiasing, paints interaction states for `button`, and returns `(cx, cy, glyph_color)`."""
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    w = float(button.width())
+    h = float(button.height())
+    col = _paint_icon_states(
+        painter,
+        w,
+        h,
+        hovered=button.underMouse(),
+        pressed=button.isDown(),
+        focused=button.hasFocus(),
+        enabled=button.isEnabled(),
+        on=on,
+    )
+    return w / 2.0, h / 2.0, col
 
 
 class ModelBadgeButton(QPushButton):
@@ -1168,29 +1183,16 @@ class ModelBadgeButton(QPushButton):
             return
 
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        w = float(self.width())
-        h = float(self.height())
-
         glyph = ENGINE_GLYPHS.get((self.engine_key or "").lower(), UNKNOWN_ENGINE_GLYPH if self.engine_key else "")
         if glyph:
-            col = _paint_icon_states(
-                painter,
-                w,
-                h,
-                hovered=self.underMouse(),
-                pressed=self.isDown(),
-                focused=self.hasFocus(),
-                enabled=self.isEnabled(),
-                on=True,
-            )
+            _, _, col = paint_icon_button(self, painter, on=True)
             painter.setPen(QPen(col))
             glyph_font = QFont(FONT_FAMILY_UI[0])
             glyph_font.setPixelSize(int(FONT_SIZE_XL))
             glyph_font.setWeight(QFont.Weight.DemiBold)
             painter.setFont(glyph_font)
             painter.drawText(
-                QRectF(0.0, 0.0, w, h),
+                QRectF(0.0, 0.0, float(self.width()), float(self.height())),
                 int(Qt.AlignmentFlag.AlignCenter),
                 glyph,
             )
@@ -1217,21 +1219,7 @@ class SendButton(QPushButton):
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        w = float(self.width())
-        h = float(self.height())
-        cx, cy = w / 2.0, h / 2.0
-
-        arrow_col = _paint_icon_states(
-            painter,
-            w,
-            h,
-            hovered=self.underMouse(),
-            pressed=self.isDown(),
-            focused=self.hasFocus(),
-            enabled=self.isEnabled(),
-            on=self.has_content,
-        )
+        cx, cy, arrow_col = paint_icon_button(self, painter, on=self.has_content)
 
         # Vector Up Arrow with rounded joints
         pen = QPen(arrow_col, 1.8)
@@ -1279,21 +1267,8 @@ class CameraToggleButton(QPushButton):
 
     def paintEvent(self, event) -> None:  # noqa: N802
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        w = float(self.width())
-        h = float(self.height())
-        cx, cy = w / 2.0, h / 2.0
         is_checked = self.isChecked()
-        glyph_col = _paint_icon_states(
-            painter,
-            w,
-            h,
-            hovered=self.underMouse(),
-            pressed=self.isDown(),
-            focused=self.hasFocus(),
-            enabled=self.isEnabled(),
-            on=is_checked,
-        )
+        cx, cy, glyph_col = paint_icon_button(self, painter, on=is_checked)
 
         pen = QPen(glyph_col, 1.4)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
@@ -1492,7 +1467,7 @@ class PromptBarWindow(QWidget):
 
         self.main_layout.addWidget(self.container)
 
-        # Nocturne theme styling (F13: ModelBadge styled via model_badge_stylesheet; SendButton is painted)
+        # Nocturne theme styling (ModelBadge and SendButton are painted)
         self.setStyleSheet(f"""
             QPlainTextEdit#PromptInput {{
                 background: transparent;
@@ -1626,9 +1601,9 @@ class PromptBarWindow(QWidget):
                 new_y = old_y + old_height - capsule_height
 
             try:
-                from src.hud import monitor_rect_for_point
                 sx, sy, sw, sh = monitor_rect_for_point(self.x() + self.width() // 2, old_y + old_height // 2)
-            except Exception:
+            except Exception as e:
+                log_once(f"prompt_bar: _update_input_height monitor_rect failed ({type(e).__name__})")
                 sx, sy, sw, sh = get_virtual_screen_geometry()
 
             new_y = max(sy + 10, min(new_y, sy + sh - capsule_height - 10))
@@ -1646,7 +1621,8 @@ class PromptBarWindow(QWidget):
             return
         try:
             cur_x, cur_y = win32gui.GetCursorPos()
-        except Exception:
+        except Exception as e:
+            log_once(f"prompt_bar: _on_leash_tick GetCursorPos failed ({type(e).__name__})")
             return
         vx, vy, vw, vh = get_virtual_screen_geometry()
         new_x, new_y = update_leash_position(
@@ -1714,7 +1690,8 @@ class PromptBarWindow(QWidget):
     def _remember_foreground(self) -> None:
         try:
             fg = int(win32gui.GetForegroundWindow())
-        except Exception:
+        except Exception as e:
+            log_once(f"prompt_bar: _remember_foreground GetForegroundWindow failed ({type(e).__name__})")
             fg = 0
         self.previous_hwnd = fg
         if fg and fg not in self._own_hwnds():
@@ -1772,13 +1749,14 @@ class PromptBarWindow(QWidget):
         vx, vy, vw, vh = get_virtual_screen_geometry()
         try:
             cur_x, cur_y = win32gui.GetCursorPos()
-        except Exception:
+        except Exception as e:
+            log_once(f"prompt_bar: show_bar GetCursorPos failed ({type(e).__name__})")
             cur_x, cur_y = vx + vw // 2, vy + vh // 2
 
         try:
-            from src.hud import monitor_rect_for_point
             sx, sy, sw, sh = monitor_rect_for_point(cur_x, cur_y)
-        except Exception:
+        except Exception as e:
+            log_once(f"prompt_bar: show_bar monitor_rect failed ({type(e).__name__})")
             sx, sy, sw, sh = vx, vy, vw, vh
 
         screen_rect = (sx, sy, sw, sh)
@@ -1801,12 +1779,7 @@ class PromptBarWindow(QWidget):
             cur_x, cur_y, screen_rect, CAPSULE_CONFIG, width=self.width(), height=self.height()
         )
         self._anchor_below = (ty > cur_y)
-        self.leash_state.current_x = float(tx)
-        self.leash_state.current_y = float(ty)
-        self.leash_state.target_x = float(tx)
-        self.leash_state.target_y = float(ty)
-        self.leash_state.last_typing_time = 0.0
-        self.leash_state.is_moving = False
+        _sync_leash_position(self.leash_state, tx, ty, reset_typing=True)
         self.move(tx, ty)
         self.leash_timer.start(16)
 
@@ -1839,25 +1812,15 @@ class PromptBarWindow(QWidget):
             print(f"[Shadow Cursor] Could not restack the overlay windows: {e}", flush=True)
 
     def _own_hwnds(self) -> set[int]:
-        hwnds: set[int] = set()
-        for widget in (
-            self,
-            getattr(self, "response_card", None),
-            getattr(self, "overlay", None),
-            getattr(self, "hud", None),
-        ):
-            if widget is not None and hasattr(widget, "winId"):
-                try:
-                    if hasattr(widget, "testAttribute") and not widget.testAttribute(
-                        Qt.WidgetAttribute.WA_WState_Created
-                    ):
-                        continue
-                    h = int(widget.winId())
-                    if h:
-                        hwnds.add(h)
-                except Exception:
-                    pass
-        return hwnds
+        return collect_widget_hwnds(
+            (
+                self,
+                getattr(self, "response_card", None),
+                getattr(self, "overlay", None),
+                getattr(self, "hud", None),
+            ),
+            log_prefix="prompt_bar: _own_hwnds",
+        )
 
     def hide_bar(self, restore_focus: bool = True):
         had_focus = self._has_focus or self.isVisible()
@@ -1873,22 +1836,7 @@ class PromptBarWindow(QWidget):
 
         # Restore focus only when Shadow Cursor currently has foreground focus
         if restore_focus:
-            tracker = get_focus_tracker()
-            try:
-                cur_fg = int(win32gui.GetForegroundWindow())
-            except Exception:
-                cur_fg = 0
-            target = restore_target(
-                cur_fg,
-                self._own_hwnds(),
-                tracker.last_external_hwnd or self.previous_hwnd,
-                has_focus=had_focus,
-            )
-            if target:
-                try:
-                    win32gui.SetForegroundWindow(target)
-                except Exception:
-                    pass
+            give_focus_back(self._own_hwnds(), self.previous_hwnd, had_focus)
 
     def submit_prompt(self):
         prompt = self.input_box.text().strip()
@@ -1954,14 +1902,9 @@ class PromptBarWindow(QWidget):
                 vx, vy, vw, vh = get_virtual_screen_geometry()
                 if vw > 0:
                     card_x = max(vx + 10, min(card_x, vx + vw - 10 - self.response_card.width()))
-            except Exception:
-                pass
-            self.response_card.leash_state.current_x = float(card_x)
-            self.response_card.leash_state.current_y = float(card_y)
-            self.response_card.leash_state.target_x = float(card_x)
-            self.response_card.leash_state.target_y = float(card_y)
-            self.response_card.leash_state.last_typing_time = 0.0
-            self.response_card.leash_state.is_moving = False
+            except Exception as e:
+                log_once(f"prompt_bar: _place_response_card geometry failed ({type(e).__name__})")
+            _sync_leash_position(self.response_card.leash_state, card_x, card_y, reset_typing=True)
         self.response_card.move(card_x, card_y)
 
     def _capture_screen(self, active_engine: str) -> Optional[ScreenCapture]:
@@ -2068,7 +2011,7 @@ class PromptBarWindow(QWidget):
             return False
         try:
             return bool(getattr(turns, "busy", False))
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001 -- busy check must not break hotkey/UI state
             return False
 
     def _any_typed_prompt_busy(self) -> bool:
@@ -2155,6 +2098,21 @@ class PromptBarWindow(QWidget):
         body = self.last_answer or self.turn_status or "Thinking..."
         self.response_card.show_response(engine, body, duration_sec=0, status=" · ".join(parts), **self._card_details())
 
+    def _is_card_in_live_progress(self) -> bool:
+        return (
+            self.response_card.isVisible()
+            and not self.response_card.auto_hide_timer.isActive()
+            and self.response_card.fade_animation.state() != QPropertyAnimation.State.Running
+        )
+
+    def _settle_live_card(self, engine_name: str) -> None:
+        if not self._is_card_in_live_progress():
+            return
+        if self.last_answer:
+            self._reshow_last_answer(engine_name)
+        else:
+            self.response_card.dismiss()
+
     def _on_turn_started(self, engine_name: str, context=None):
         self._sync_cancel_hotkey()
         self.turn_started_at = time.time()
@@ -2170,15 +2128,7 @@ class PromptBarWindow(QWidget):
             self._render_progress()
         else:
             self.elapsed_timer.stop()
-            if (
-                self.response_card.isVisible()
-                and not self.response_card.auto_hide_timer.isActive()
-                and self.response_card.fade_animation.state() != QPropertyAnimation.State.Running
-            ):
-                if self.last_answer:
-                    self._reshow_last_answer(engine_name)
-                else:
-                    self.response_card.dismiss()
+            self._settle_live_card(engine_name)
         if context is not None:
             self.thread.mark_started(context)
 
@@ -2192,22 +2142,12 @@ class PromptBarWindow(QWidget):
         self.queued_count = pending
         self._sync_cancel_hotkey()
         if self.turn_surface == "hud":
-            if (
-                self.turn_started_at is None
-                and not pending
-                and self.response_card.isVisible()
-                and not self.response_card.auto_hide_timer.isActive()
-                and self.response_card.fade_animation.state() != QPropertyAnimation.State.Running
-            ):
-                if self.last_answer:
-                    self._reshow_last_answer(engine_name)
-                else:
-                    self.response_card.dismiss()
+            if self.turn_started_at is None and not pending:
+                self._settle_live_card(engine_name)
             return
         if self.turn_started_at is not None or pending:
             self._render_progress()
-        elif (self.response_card.isVisible() and not self.response_card.auto_hide_timer.isActive()
-                and self.response_card.fade_animation.state() != QPropertyAnimation.State.Running):
+        elif self._is_card_in_live_progress():
             # Nothing running or queued, but the card is still in live-progress mode (for example the
             # queue was cancelled after an answer). Hold what it shows, then fade.
             # A card already holding an answer is left alone: Claude shows its answer before the
@@ -2280,6 +2220,112 @@ class PromptBarWindow(QWidget):
             print(f"[Shadow Cursor] Could not record the {engine_name} turn: {e}", flush=True)
             return None
 
+    def _dispatch_overlay_commands(self, engine_name: str, parsed, capture: Optional[ScreenCapture]) -> tuple[list, str]:
+        commands = build_overlay_commands(parsed, capture,
+                                          guidance_duration_sec=VISUAL_CONFIG.guidance_duration_sec,
+                                          point_dwell_sec=ANIMATION_CONFIG.default_dwell_sec,
+                                          coordinate_grid=coordinate_grid_for(engine_name))
+        if self.command_queue is not None:
+            for command in commands:
+                put_owned(self.command_queue, Owner.FRONTLINE, command)
+        summary = ""
+        if commands:
+            summary = ", ".join(self._describe_command(command) for command in commands)
+            print(f"[Shadow Cursor] Overlay: {summary}", flush=True)
+        return commands, summary
+
+    def _show_capsule_reply(
+        self,
+        engine_name: str,
+        context,
+        parsed,
+        elapsed: Optional[float],
+        deeper: bool,
+        deeper_capture: list,
+    ) -> bool:
+        """Shows a frontline reply on the capsule card. Returns True when the card carries the [DEEPER] offer."""
+        self.last_answer = parsed.display_text
+        if context is not None:
+            ex = self.thread.get(context.exchange_id)
+            if ex is not None:
+                self._card_exchange_id = context.exchange_id
+                self._card_meta = (
+                    format_part_header(Part(kind="reply", agent=ex.target, form="short", shown_on="card", duration_sec=elapsed))
+                    if self.last_answer else ""
+                )
+        if self.queued_count:
+            self.turn_status = "Waiting for next prompt..."
+            self._render_progress()
+            return False
+        if not self.last_answer:
+            # Tags-only reply: the drawings (and any banner) say it, so no card (user decision, backlog #015)
+            self.response_card.dismiss()
+            return False
+        card_details = self._card_details()
+        card_action = {}
+        card_carries_offer = False
+        if deeper:
+            card_action = self._deeper_card_action(context, parsed.display_text, deeper_capture)
+            card_carries_offer = True
+        card_kwargs = dict(card_action)
+        if card_details:
+            card_kwargs.update(card_details)
+        elif elapsed is not None:
+            card_kwargs["status"] = format_duration(elapsed)
+        self.response_card.show_response(engine_name, self.last_answer,
+                                         duration_sec=VISUAL_CONFIG.response_card_hold_sec,
+                                         **card_kwargs)
+        return card_carries_offer
+
+    def _handle_elevation_reply(self, is_hud_turn: bool, context, capture: Optional[ScreenCapture], preface: str) -> None:
+        # [ELEVATE] (decision 15; only parsed with the flag on): this turn's prompt and
+        # capture go to the orchestrator. Staged first: _record_turn archives the capture.
+        if is_hud_turn:
+            hud_anchor = (
+                self.hud.geometry()
+                if self.hud is not None
+                else (0, 0, HUD_CONFIG.width, HUD_CONFIG.bar_height + HUD_CONFIG.panel_height)
+            )
+            self._place_response_card(anchor=hud_anchor)
+        self._start_hand_off(context.prompt, capture.path if capture is not None else None,
+                             preface=preface, stage=True)
+
+    def _record_and_follow_up_reply(
+        self,
+        engine_name: str,
+        context,
+        response_text: str,
+        parsed,
+        commands: list,
+        summary: str,
+        elapsed: Optional[float],
+        deeper: bool,
+        deeper_capture: list,
+        card_carries_offer: bool,
+    ) -> None:
+        record = self._record_turn(engine_name, context, reply=response_text, parsed=parsed,
+                                   commands=commands, outcome=OUTCOME_ANSWERED)
+        deeper_capture[0] = self._capture_now(deeper_capture[0], record)
+        if context is None:
+            return
+        shown_on = "panel" if getattr(context, "surface", "capsule") == "hud" else "card"
+        note = summary if not parsed.display_text else ""
+        if deeper and not self.auto_deeper and not card_carries_offer:
+            # No card line to click (a HUD turn, or a capsule turn whose card is the progress
+            # card or was dismissed): the short part says the longer answer can be had
+            note = f"{note} \u00b7 {DEEPER_HUD_NOTE}" if note else DEEPER_HUD_NOTE
+        self.thread.add_reply(
+            context,
+            parsed.display_text,
+            shown_on=shown_on,
+            note=note,
+            duration_sec=elapsed,
+        )
+        if deeper and self.auto_deeper:
+            # After the short answer is shown, pointed and recorded, exactly as an untagged one
+            if not self._start_deeper(context, parsed.display_text, deeper_capture[0]):
+                self._withdraw_card_line(DEEPER_CARD_COMING)  # nothing is coming: take the line back
+
     def _on_engine_done(self, engine_name: str, response_text: str, context=None):
         self._sync_cancel_hotkey()
         elapsed = time.time() - self.turn_started_at if self.turn_started_at else None
@@ -2302,84 +2348,21 @@ class PromptBarWindow(QWidget):
         if not parsed.found_tag:
             print(f"[Shadow Cursor] {engine_name} reply had no tags; showing text only", flush=True)
         capture = context.capture if context is not None else None
-        commands = build_overlay_commands(parsed, capture,
-                                          guidance_duration_sec=VISUAL_CONFIG.guidance_duration_sec,
-                                          point_dwell_sec=ANIMATION_CONFIG.default_dwell_sec,
-                                          coordinate_grid=coordinate_grid_for(engine_name))
-        if self.command_queue is not None:
-            for command in commands:
-                put_owned(self.command_queue, Owner.FRONTLINE, command)
-        summary = ""
-        if commands:
-            summary = ", ".join(self._describe_command(command) for command in commands)
-            print(f"[Shadow Cursor] Overlay: {summary}", flush=True)
+        commands, summary = self._dispatch_overlay_commands(engine_name, parsed, capture)
 
         card_carries_offer = False  # the capsule card's line, which a card of another kind can't hold
         if not is_hud_turn:
-            self.last_answer = parsed.display_text
-            if context is not None:
-                ex = self.thread.get(context.exchange_id)
-                if ex is not None:
-                    self._card_exchange_id = context.exchange_id
-                    self._card_meta = (
-                        format_part_header(Part(kind="reply", agent=ex.target, form="short", shown_on="card", duration_sec=elapsed))
-                        if self.last_answer else ""
-                    )
-            if self.queued_count:
-                self.turn_status = "Waiting for next prompt..."
-                self._render_progress()
-            elif not self.last_answer:
-                # Tags-only reply: the drawings (and any banner) say it, so no card (user decision, backlog #015)
-                self.response_card.dismiss()
-            else:
-                card_details = self._card_details()
-                card_action = {}
-                if deeper:
-                    card_action = self._deeper_card_action(context, parsed.display_text, deeper_capture)
-                    card_carries_offer = True
-                card_kwargs = dict(card_action)
-                if card_details:
-                    card_kwargs.update(card_details)
-                elif elapsed is not None:
-                    card_kwargs["status"] = format_duration(elapsed)
-                self.response_card.show_response(engine_name, self.last_answer,
-                                                 duration_sec=VISUAL_CONFIG.response_card_hold_sec,
-                                                 **card_kwargs)
+            card_carries_offer = self._show_capsule_reply(
+                engine_name, context, parsed, elapsed, deeper, deeper_capture
+            )
 
         if parsed.elevate and context is not None:
-            # [ELEVATE] (decision 15; only parsed with the flag on): this turn's prompt and
-            # capture go to the orchestrator. Staged first: _record_turn archives the capture.
-            if is_hud_turn:
-                hud_anchor = (
-                    self.hud.geometry()
-                    if self.hud is not None
-                    else (0, 0, HUD_CONFIG.width, HUD_CONFIG.bar_height + HUD_CONFIG.panel_height)
-                )
-                self._place_response_card(anchor=hud_anchor)
-            self._start_hand_off(context.prompt, capture.path if capture is not None else None,
-                                 preface=parsed.display_text, stage=True)
+            self._handle_elevation_reply(is_hud_turn, context, capture, parsed.display_text)
 
-        record = self._record_turn(engine_name, context, reply=response_text, parsed=parsed,
-                                   commands=commands, outcome=OUTCOME_ANSWERED)
-        deeper_capture[0] = self._capture_now(deeper_capture[0], record)
-        if context is not None:
-            shown_on = "panel" if getattr(context, "surface", "capsule") == "hud" else "card"
-            note = summary if not parsed.display_text else ""
-            if deeper and not self.auto_deeper and not card_carries_offer:
-                # No card line to click (a HUD turn, or a capsule turn whose card is the progress
-                # card or was dismissed): the short part says the longer answer can be had
-                note = f"{note} \u00b7 {DEEPER_HUD_NOTE}" if note else DEEPER_HUD_NOTE
-            self.thread.add_reply(
-                context,
-                parsed.display_text,
-                shown_on=shown_on,
-                note=note,
-                duration_sec=elapsed,
-            )
-            if deeper and self.auto_deeper:
-                # After the short answer is shown, pointed and recorded, exactly as an untagged one
-                if not self._start_deeper(context, parsed.display_text, deeper_capture[0]):
-                    self._withdraw_card_line(DEEPER_CARD_COMING)  # nothing is coming: take the line back
+        self._record_and_follow_up_reply(
+            engine_name, context, response_text, parsed, commands, summary,
+            elapsed, deeper, deeper_capture, card_carries_offer,
+        )
 
     # ---- [DEEPER] (#063 MM9) ---------------------------------------------
 
@@ -2422,7 +2405,7 @@ class PromptBarWindow(QWidget):
             return
         try:
             self.hud.summon()
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001 -- opening the HUD from the card must not crash the card
             print(f"[Shadow Cursor] The HUD couldn't be opened: {e}", flush=True)
 
     def _deeper_card_action(self, context, short_answer: str, capture_holder: list) -> dict:
@@ -2500,39 +2483,8 @@ class PromptBarWindow(QWidget):
         return super().eventFilter(obj, event)
 
     def keyPressEvent(self, event: QKeyEvent):
-        key = event.key()
-        modifiers = event.modifiers()
-
-        if key == Qt.Key.Key_Tab:
-            self.cycle_model()
-            event.accept()
+        if handle_prompt_shortcut(self, event, cycle_keys=(Qt.Key.Key_Tab,)):
             return
-
-        if is_hand_off_key(key, modifiers):
-            self.hand_off_prompt()
-            event.accept()
-            return
-
-        if is_screenshot_toggle_key(key, modifiers):
-            self.toggle_screenshot()
-            event.accept()
-            return
-
-        if is_submit_key(key, modifiers):
-            self.submit_prompt()
-            event.accept()
-            return
-
-        if key == Qt.Key.Key_Escape and (modifiers & Qt.KeyboardModifier.ShiftModifier):
-            self.cancel_prompts()
-            event.accept()
-            return
-
-        if key == Qt.Key.Key_Escape:
-            self.hide_bar(restore_focus=True)
-            event.accept()
-            return
-
         super().keyPressEvent(event)
     def _hit_resize_edge(self, pos: QPoint) -> Optional[str]:
         m = CAPSULE_CONFIG.resize_margin
@@ -2559,15 +2511,7 @@ class PromptBarWindow(QWidget):
             return False
         edge = self._hit_resize_edge(local_pos)
         if edge is not None:
-            self._resize_edge = edge
-            self._resize_start_local = local_pos
-            self._resize_start_global = global_pos
-            self._resize_start_rect = (
-                int(self.x()),
-                int(self.y()),
-                int(self.width()),
-                int(self.height()),
-            )
+            begin_widget_resize(self, edge, local_pos, global_pos)
             self.leash_timer.stop()
             self._set_resize_cursor(True)
             return True
@@ -2575,10 +2519,7 @@ class PromptBarWindow(QWidget):
 
     def _end_drag(self) -> None:
         if self._resize_edge is not None:
-            self.leash_state.current_x = float(self.x())
-            self.leash_state.current_y = float(self.y())
-            self.leash_state.target_x = float(self.x())
-            self.leash_state.target_y = float(self.y())
+            _sync_leash_position(self.leash_state, self.x(), self.y())
             self.leash_timer.start(16)
             save_capsule_width(self.state_path, self.width())
             self._resize_edge = None
@@ -2598,9 +2539,9 @@ class PromptBarWindow(QWidget):
                 raw_w = w0 - dx
 
             try:
-                from src.hud import monitor_rect_for_point
                 sx, sy, sw, sh = monitor_rect_for_point(x0 + w0 // 2, y0 + h0 // 2)
-            except Exception:
+            except Exception as e:
+                log_once(f"prompt_bar: _handle_mouse_move monitor_rect failed ({type(e).__name__})")
                 sx, sy, sw, sh = get_virtual_screen_geometry()
 
             min_w = CAPSULE_CONFIG.min_width

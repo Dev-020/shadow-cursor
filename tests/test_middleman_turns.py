@@ -1046,23 +1046,9 @@ def test_shutdown_tells_the_host_to_stop_while_a_submit_is_still_in_flight(make)
 
 @pytest.mark.medium
 def test_the_real_host_and_session_against_the_fake_cli(tmp_path, app):
-    from test_middleman_session import FakeClaudeMiddleman
+    from middleman_test_helpers import make_real_middleman_setup
 
-    repo = tmp_path / "work" / "repo"
-    repo.mkdir(parents=True)
-    (repo / "notes.txt").write_text("hello", encoding="utf-8")
-    config = MiddlemanConfig(
-        enabled=True, engine="claude", read_roots=(str(repo),), idle_stop_sec=1800.0, turn_timeout_sec=30.0,
-        workspace_dir=str(tmp_path / "mm" / "workspace"), streams_dir=str(tmp_path / "mm" / "streams"),
-    )
-    engine_config = replace(ENGINE_CONFIG, profiles_dir=str(tmp_path / "engines"),
-                            workspace_dir=str(tmp_path / "captures"))
-    built = []
-
-    def session_factory(engine, access, events):
-        session = FakeClaudeMiddleman(engine, access, events, config=config, engine_config=engine_config)
-        built.append(session)
-        return session
+    repo, config, engine_config, built, session_factory = make_real_middleman_setup(tmp_path)
 
     def host_factory(listener):
         return MiddlemanHost(listener, config=config, orchestration_config=OrchestrationConfig(target_repo=None),
@@ -2947,15 +2933,9 @@ def test_approve_elevation_calls_run_host_off_qt_thread_and_cleans_up(make, tmp_
     config = MiddlemanConfig(enabled=True, elevations_dir=str(elev_dir))
     rig = make(config=config, run_host=run_host)
 
-    ex = rig.submit("Fix the code")
-    rig.start_session()
-    rig.begin(ex)
-    target = {"repo": "C:/fake/repo", "live_run_id": None}
-    rig.host.fire("on_elevation", Ctx(ex), "Fix bug", "Detail note", target)
-    settle(rig.app, 0.05)
-
-    part = [p for p in rig.thread.get(ex).parts if p.kind == "elevation"][0]
-    elev_id = part.data["elevation"]["id"]
+    ex, part, elev_id = _propose_elevation(
+        rig, "Fix the code", "Fix bug", "Detail note", {"repo": "C:/fake/repo", "live_run_id": None}
+    )
     staged_folder = elev_dir / elev_id
     assert staged_folder.is_dir()
 
@@ -2986,14 +2966,9 @@ def test_approve_elevation_with_refused_handoff(make, tmp_path):
     config = MiddlemanConfig(enabled=True, elevations_dir=str(elev_dir))
     rig = make(config=config, run_host=run_host)
 
-    ex = rig.submit("Fix the code")
-    rig.start_session()
-    rig.begin(ex)
-    rig.host.fire("on_elevation", Ctx(ex), "Goal", "", {"repo": "C:/fake/repo", "live_run_id": None})
-    settle(rig.app, 0.05)
-
-    part = [p for p in rig.thread.get(ex).parts if p.kind == "elevation"][0]
-    elev_id = part.data["elevation"]["id"]
+    ex, part, elev_id = _propose_elevation(
+        rig, "Fix the code", "Goal", "", {"repo": "C:/fake/repo", "live_run_id": None}
+    )
 
     rig.turns.approve_elevation(ex, elev_id)
     pump(rig.app, lambda: part.state == "refused", timeout=5.0)
@@ -3009,13 +2984,9 @@ def test_refused_handoff_records_approved_decision_and_tells_the_next_turn(make,
     config = MiddlemanConfig(enabled=True, elevations_dir=str(tmp_path / "elevations"))
     rig = make(config=config, run_host=run_host)
 
-    ex = rig.submit("Fix the code")
-    rig.start_session()
-    rig.begin(ex)
-    rig.host.fire("on_elevation", Ctx(ex), "Fix bug", "", {"repo": "C:/tools/test", "live_run_id": None})
-    settle(rig.app, 0.05)
-    part = [p for p in rig.thread.get(ex).parts if p.kind == "elevation"][0]
-    elev_id = part.data["elevation"]["id"]
+    ex, part, elev_id = _propose_elevation(
+        rig, "Fix the code", "Fix bug", "", {"repo": "C:/tools/test", "live_run_id": None}
+    )
     rig.answer(ex)
 
     rig.turns.approve_elevation(ex, elev_id)
@@ -3051,14 +3022,9 @@ def test_decline_elevation_cleans_folder_and_records_decision(make, tmp_path):
     config = MiddlemanConfig(enabled=True, elevations_dir=str(elev_dir))
     rig = make(config=config, run_host=run_host)
 
-    ex = rig.submit("Fix the code")
-    rig.start_session()
-    rig.begin(ex)
-    rig.host.fire("on_elevation", Ctx(ex), "Declined goal", "", {"repo": "C:/fake/repo", "live_run_id": None})
-    settle(rig.app, 0.05)
-
-    part = [p for p in rig.thread.get(ex).parts if p.kind == "elevation"][0]
-    elev_id = part.data["elevation"]["id"]
+    ex, part, elev_id = _propose_elevation(
+        rig, "Fix the code", "Declined goal", "", {"repo": "C:/fake/repo", "live_run_id": None}
+    )
     staged_folder = elev_dir / elev_id
     assert staged_folder.is_dir()
 
@@ -3078,13 +3044,9 @@ def test_decisions_prefixed_to_next_prompt_in_order_and_once(make, tmp_path):
     config = MiddlemanConfig(enabled=True, elevations_dir=str(tmp_path / "elevations"))
     rig = make(config=config, run_host=run_host)
 
-    ex = rig.submit("Prompt 1")
-    rig.start_session()
-    rig.begin(ex)
-    rig.host.fire("on_elevation", Ctx(ex), "Goal 1", "", {"repo": "C:/repo", "live_run_id": None})
-    settle(rig.app, 0.05)
-    part1 = [p for p in rig.thread.get(ex).parts if p.kind == "elevation"][0]
-    elev_id1 = part1.data["elevation"]["id"]
+    ex, part1, elev_id1 = _propose_elevation(
+        rig, "Prompt 1", "Goal 1", "", {"repo": "C:/repo", "live_run_id": None}
+    )
     rig.answer(ex)
 
     # Second proposal in same session
@@ -3137,13 +3099,9 @@ def test_decision_after_exchange_ended_lands_under_exchange_id(make, tmp_path):
     config = MiddlemanConfig(enabled=True, elevations_dir=str(tmp_path / "elevations"))
     rig = make(config=config, run_host=run_host)
 
-    ex = rig.submit("Q")
-    rig.start_session()
-    rig.begin(ex)
-    rig.host.fire("on_elevation", Ctx(ex), "Goal", "", {"repo": "C:/repo", "live_run_id": None})
-    settle(rig.app, 0.05)
-    part = [p for p in rig.thread.get(ex).parts if p.kind == "elevation"][0]
-    elev_id = part.data["elevation"]["id"]
+    ex, part, elev_id = _propose_elevation(
+        rig, "Q", "Goal", "", {"repo": "C:/repo", "live_run_id": None}
+    )
 
     # Exchange ends while card is still pending
     rig.answer(ex, "Answer.")
@@ -3174,13 +3132,9 @@ def test_shutdown_cleans_pending_and_leaves_approving_and_startup_cleans_leftove
     config = MiddlemanConfig(enabled=True, elevations_dir=str(elev_dir))
 
     rig = make(config=config, run_host=run_host)
-    ex = rig.submit("Q")
-    rig.start_session()
-    rig.begin(ex)
-    rig.host.fire("on_elevation", Ctx(ex), "Goal 1", "", {"repo": "C:/repo", "live_run_id": None})
-    settle(rig.app, 0.05)
-    part = [p for p in rig.thread.get(ex).parts if p.kind == "elevation"][0]
-    elev_id = part.data["elevation"]["id"]
+    ex, part, elev_id = _propose_elevation(
+        rig, "Q", "Goal 1", "", {"repo": "C:/repo", "live_run_id": None}
+    )
     folder1 = elev_dir / elev_id
     assert folder1.is_dir()
 
@@ -3210,22 +3164,32 @@ def test_approve_expired_card_does_nothing(make, tmp_path):
     assert len(run_host.calls) == 0
 
 
-def test_middleman_instructions_hold_elevation_paragraph_on_both_engines():
-    from src.middleman.instructions import MIDDLEMAN_ELEVATION_PARAGRAPH, middleman_instructions
+def _propose_elevation(rig, prompt, goal, notes, target, artifacts=None):
+    ex = rig.submit(prompt)
+    rig.start_session()
+    rig.begin(ex)
+    if artifacts is None:
+        rig.host.fire("on_elevation", Ctx(ex), goal, notes, target)
+    else:
+        rig.host.fire("on_elevation", Ctx(ex), goal, notes, target, None, artifacts)
+    settle(rig.app, 0.05)
+    part = [p for p in rig.thread.get(ex).parts if p.kind == "elevation"][0]
+    return ex, part, part.data["elevation"]["id"]
+
+
+@pytest.mark.parametrize(
+    "paragraph_name",
+    [
+        "MIDDLEMAN_ELEVATION_PARAGRAPH",
+        "MIDDLEMAN_ARTIFACTS_PARAGRAPH",
+        "MIDDLEMAN_FIGURES_PARAGRAPH",
+    ],
+)
+def test_middleman_instructions_hold_paragraph_on_both_engines(paragraph_name):
+    from src.middleman import instructions
+    paragraph = getattr(instructions, paragraph_name)
     for eng in ("claude", "agy"):
-        assert MIDDLEMAN_ELEVATION_PARAGRAPH.strip() in middleman_instructions(eng)
-
-
-def test_middleman_instructions_hold_artifacts_paragraph_on_both_engines():
-    from src.middleman.instructions import MIDDLEMAN_ARTIFACTS_PARAGRAPH, middleman_instructions
-    for eng in ("claude", "agy"):
-        assert MIDDLEMAN_ARTIFACTS_PARAGRAPH.strip() in middleman_instructions(eng)
-
-
-def test_middleman_instructions_hold_figures_paragraph_on_both_engines():
-    from src.middleman.instructions import MIDDLEMAN_FIGURES_PARAGRAPH, middleman_instructions
-    for eng in ("claude", "agy"):
-        assert MIDDLEMAN_FIGURES_PARAGRAPH.strip() in middleman_instructions(eng)
+        assert paragraph.strip() in instructions.middleman_instructions(eng)
 
 
 
@@ -3356,22 +3320,15 @@ def test_approve_elevation_with_artifacts_passes_attachments_and_formats_prompt(
     config = MiddlemanConfig(enabled=True, elevations_dir=str(elev_dir))
     run_host = FakeRunHost()
     rig = make(config=config, run_host=run_host)
-    ex = rig.submit("Elevation with doc")
-    rig.start_session()
-    rig.begin(ex)
-
-    target = {"repo": "C:/fake/repo", "live_run_id": None}
     rec = SimpleNamespace(
         artifact_id="art-elev-1",
         title="Doc Title",
         version=1,
         path=str(art_file),
     )
-    rig.host.fire("on_elevation", Ctx(ex), "Goal with doc", "", target, None, [rec])
-    settle(rig.app, 0.05)
-
-    part = [p for p in rig.thread.get(ex).parts if p.kind == "elevation"][0]
-    elev_id = part.data["elevation"]["id"]
+    ex, part, elev_id = _propose_elevation(
+        rig, "Elevation with doc", "Goal with doc", "", {"repo": "C:/fake/repo", "live_run_id": None}, artifacts=[rec]
+    )
 
     rig.turns.approve_elevation(ex, elev_id)
     deadline = time.time() + 2.0
@@ -3455,13 +3412,7 @@ def test_save_artifact_runs_off_qt_thread_copies_source_and_reports_result(make,
 def test_open_artifact_for_figure_opens_png_directly_without_preview(make, tmp_path, monkeypatch):
     """Opening a figure artifact runs on the version's PNG directly with no preview copy (#063 MM12)."""
     from src.middleman.artifacts import ArtifactStore
-
-    def _fake_draw(spec, png_p, thumb_p):
-        with open(png_p, "wb") as f:
-            f.write(b"\x89PNG\r\n\x1a\nfake-png")
-        with open(thumb_p, "wb") as f:
-            f.write(b"\x89PNG\r\n\x1a\nfake-thumb")
-        return {"ok": True}
+    from middleman_test_helpers import make_fake_figure_draw
 
     store = ArtifactStore(tmp_path / "artifacts", runs_root=tmp_path)
     rec = store.create_figure(
@@ -3469,7 +3420,7 @@ def test_open_artifact_for_figure_opens_png_directly_without_preview(make, tmp_p
         {"x": {"min": -10, "max": 10}, "functions": [{"expr": "sin(x)"}]},
         exchange_id="ex-1",
         session_id="s1",
-        _drawer=_fake_draw,
+        _drawer=make_fake_figure_draw(),
     )
 
     rig = make()
@@ -3509,13 +3460,9 @@ def test_elevation_stages_figure_png_and_counts_in_sends(make, tmp_path):
     """An elevation naming a figure stages its PNG as <slug>-v<N>.png and counts figure in sends (#063 MM12)."""
     from src.middleman.artifacts import ArtifactStore
     from src.hud import format_elevation_sends
+    from middleman_test_helpers import make_fake_figure_draw
 
-    def _fake_draw(spec, png_p, thumb_p):
-        with open(png_p, "wb") as f:
-            f.write(b"\x89PNG\r\n\x1a\nfake-figure-png")
-        with open(thumb_p, "wb") as f:
-            f.write(b"\x89PNG\r\n\x1a\nfake-thumb-png")
-        return {"ok": True}
+    _fake_draw = make_fake_figure_draw(b"\x89PNG\r\n\x1a\nfake-figure-png", b"\x89PNG\r\n\x1a\nfake-thumb-png")
 
     art_dir = tmp_path / "artifacts"
     elev_dir = tmp_path / "elevations"
@@ -3683,40 +3630,26 @@ def test_no_screenshot_at_all_draws_nothing_and_notices(make, tmp_path):
     assert any("Not pointed" in t for t in thread_texts), f"notices in thread: {thread_texts}"
 
 
+@pytest.mark.parametrize(
+    "answer",
+    [
+        'Here. [ARROW from=100,200 to=300,400 label="save"]',
+        'Here. [PATH points=100,200;300,400 label="save"]',
+    ],
+    ids=["arrow", "path"],
+)
 @pytest.mark.medium
-def test_arrow_only_answer_without_screenshot_draws_nothing_and_notices(make):
-    """#068 P3 fix round F2: an arrow without a screenshot adds the notice and queues no shapes command."""
+def test_shape_only_answer_without_screenshot_draws_nothing_and_notices(make, answer):
+    """#068 P3 fix round F2: an arrow or path without a screenshot adds the notice and queues no shapes command."""
     import queue
+    from middleman_test_helpers import drain_queue
     cmd_q = queue.Queue()
     rig = make(command_queue=cmd_q)
     ex = rig.submit("where is save", None)
     rig.start_session()
     rig.begin(ex)
-    rig.answer(ex, 'Here. [ARROW from=100,200 to=300,400 label="save"]')
-    sent = []
-    while not cmd_q.empty():
-        sent.append(cmd_q.get_nowait())
-    assert not any(c.get("action") == "shapes" for c in sent)
-    assert len(sent) == 0
-    texts = [e.text for e in rig.stored(ex).entries if e.kind == "notice"]
-    assert any("Not pointed" in t for t in texts), f"notices in store: {texts}"
-    thread_texts = [p.text for p in rig.thread.get(ex).parts if p.kind == "notice"]
-    assert any("Not pointed" in t for t in thread_texts), f"notices in thread: {thread_texts}"
-
-
-@pytest.mark.medium
-def test_path_only_answer_without_screenshot_draws_nothing_and_notices(make):
-    """#068 P3 fix round F2: a path without a screenshot adds the notice and queues no shapes command."""
-    import queue
-    cmd_q = queue.Queue()
-    rig = make(command_queue=cmd_q)
-    ex = rig.submit("where is save", None)
-    rig.start_session()
-    rig.begin(ex)
-    rig.answer(ex, 'Here. [PATH points=100,200;300,400 label="save"]')
-    sent = []
-    while not cmd_q.empty():
-        sent.append(cmd_q.get_nowait())
+    rig.answer(ex, answer)
+    sent = drain_queue(cmd_q)
     assert not any(c.get("action") == "shapes" for c in sent)
     assert len(sent) == 0
     texts = [e.text for e in rig.stored(ex).entries if e.kind == "notice"]
@@ -3747,9 +3680,8 @@ def test_the_middlemans_drawings_are_one_owned_shapes_command_per_lifetime(make,
     rig.begin(ex)
     rig.answer(ex, 'Here. [MARKER:100,100:a] [NOTE at=200,300 text="Open ] this" for=40] '
                    '[HIGHLIGHT box=0,0,50,60 label="box"] [POINT:500,500:save]')
-    sent = []
-    while not cmd_q.empty():
-        sent.append(cmd_q.get_nowait())
+    from middleman_test_helpers import drain_queue
+    sent = drain_queue(cmd_q)
     assert [c["action"] for c in sent] == ["shapes", "shapes", "cursor"]
     assert [c["owner"] for c in sent] == ["middleman"] * 3
     assert [s["kind"] for s in sent[0]["shapes"]] == ["marker", "highlight"] and sent[0]["clear_existing"] is True
@@ -3786,9 +3718,8 @@ def test_an_arrow_in_middleman_answer_produces_a_shapes_command(make, tmp_path):
     rig.start_session()
     rig.begin(ex)
     rig.answer(ex, 'Follow this. [ARROW from=100,200 to=300,400 label="leads"]')
-    sent = []
-    while not cmd_q.empty():
-        sent.append(cmd_q.get_nowait())
+    from middleman_test_helpers import drain_queue
+    sent = drain_queue(cmd_q)
     assert [c["action"] for c in sent] == ["shapes"]
     assert sent[0]["owner"] == "middleman"
     assert sent[0]["clear_existing"] is True

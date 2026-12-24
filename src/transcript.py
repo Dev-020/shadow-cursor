@@ -345,3 +345,67 @@ def read_daily_transcript(
 
     return records
 
+
+class RawStreamLog:
+    """Thread-safe append-only JSONL logger for a session's raw stdout stream.
+
+    Writes one header JSON object when opened, then each raw line stripped of trailing CR/LF.
+    All I/O errors are logged instead of raised so logging never interrupts a session.
+    """
+
+    def __init__(
+        self,
+        path: str,
+        label: str,
+        *,
+        kind: str = "raw stream",
+        log_fn=log,
+        close_error_label: Optional[str] = None,
+    ):
+        self.path = path
+        self.label = label
+        self._kind = kind
+        self._log = log_fn
+        self._close_error_label = label if close_error_label is None else close_error_label
+        self._handle: Any = None
+        self._done = False
+        self._lock = threading.Lock()
+
+    def open(self, header: Dict[str, Any]) -> None:
+        with self._lock:
+            if self._handle is not None or self._done:
+                return
+            try:
+                folder = os.path.dirname(self.path)
+                if folder:
+                    os.makedirs(folder, exist_ok=True)
+                handle = open(self.path, "a", encoding="utf-8", newline="\n")
+                self._handle = handle
+                handle.write(json.dumps(header) + "\n")
+                handle.flush()
+            except OSError as exc:
+                self._log(f"{self.label}: the {self._kind} file couldn't be opened: {exc}")
+                self._handle = None
+
+    def write(self, line: str) -> None:
+        with self._lock:
+            handle = self._handle
+            if handle is None:
+                return
+            try:
+                handle.write(str(line).rstrip("\r\n") + "\n")
+                handle.flush()
+            except OSError as exc:
+                self._log(f"{self.label}: a {self._kind} line wasn't written: {exc}")
+
+    def close(self) -> None:
+        with self._lock:
+            handle, self._handle = self._handle, None
+            self._done = True
+        if handle is not None:
+            try:
+                handle.close()
+            except OSError as exc:
+                log_once(f"{self._close_error_label}: failed to close {self._kind}: {exc}")
+
+

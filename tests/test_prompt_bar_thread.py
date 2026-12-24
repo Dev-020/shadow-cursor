@@ -178,24 +178,9 @@ def test_tags_only_reply_sets_note_and_none_context_is_skipped(bar, tmp_path, mo
 def test_store_exchange_id_matches_thread_and_hud_surface_sets_shown_on_panel(
     app, tmp_path, monkeypatch
 ):
-    runs_root = tmp_path / "runs"
-    history = replace(
-        HISTORY_CONFIG,
-        transcripts_dir=str(tmp_path / "transcripts"),
-        archive_dir=str(tmp_path / "archive"),
-    )
-    cs = store.ConversationStore(history, runs_root=runs_root)
-    cs.start()
+    from hud_test_helpers import fake_capture, make_store_and_pool, wait_for_count
 
-    config = replace(
-        ENGINE_CONFIG,
-        workspace_dir=str(tmp_path / "agy"),
-        claude_workspace_dir=str(tmp_path / "claude"),
-        profiles_dir=str(tmp_path / "engines"),
-    )
-    pool = EnginePool()
-    pool.engines["claude"] = FakeClaudeSession(pool.signals, config)
-    pool.engines["agy"] = FakeAgySession(pool.signals, config)
+    runs_root, history, cs, config, pool = make_store_and_pool(tmp_path)
     commands = queue.Queue()
     conversations = Conversations()
     window = PromptBarWindow(
@@ -206,27 +191,14 @@ def test_store_exchange_id_matches_thread_and_hud_surface_sets_shown_on_panel(
     )
     assert window.thread is conversations.timeline()
 
-    def _fake_capture(out_dir, **kwargs):
-        os.makedirs(out_dir, exist_ok=True)
-        path = os.path.join(out_dir, f"screen-{int(time.time() * 1000)}.jpg")
-        with open(path, "wb") as f:
-            f.write(b"jpeg-bytes")
-        return ScreenCapture(path, 1280, 800, 0, 0, 2560, 1600)
-
+    _fake_capture = fake_capture
     monkeypatch.setattr(prompt_bar_module, "capture_cursor_monitor_to_file", _fake_capture)
 
     emitted = []
     window.turn_recorded.connect(emitted.append)
 
     def _wait_emitted(count, timeout=15.0):
-        deadline = time.time() + timeout
-        while time.time() < deadline:
-            app.processEvents()
-            if len(emitted) >= count:
-                break
-            time.sleep(0.01)
-        app.processEvents()
-        assert len(emitted) == count
+        wait_for_count(app, emitted, count, timeout=timeout)
 
     try:
         # 1. Capsule turn via submit_prompt
@@ -366,24 +338,9 @@ def test_capsule_ctrl_shift_s_flips_camera_button_and_other_modifiers_do_not(bar
 def test_capsule_camera_off_skips_capture_stores_none_and_resets_toggle(
     app, tmp_path, monkeypatch
 ):
-    runs_root = tmp_path / "runs"
-    history = replace(
-        HISTORY_CONFIG,
-        transcripts_dir=str(tmp_path / "transcripts"),
-        archive_dir=str(tmp_path / "archive"),
-    )
-    cs = store.ConversationStore(history, runs_root=runs_root)
-    cs.start()
+    from hud_test_helpers import make_store_and_pool, wait_for_count
 
-    config = replace(
-        ENGINE_CONFIG,
-        workspace_dir=str(tmp_path / "agy"),
-        claude_workspace_dir=str(tmp_path / "claude"),
-        profiles_dir=str(tmp_path / "engines"),
-    )
-    pool = EnginePool()
-    pool.engines["claude"] = FakeClaudeSession(pool.signals, config)
-    pool.engines["agy"] = FakeAgySession(pool.signals, config)
+    runs_root, history, cs, config, pool = make_store_and_pool(tmp_path)
     commands = queue.Queue()
     conversations = Conversations()
     window = PromptBarWindow(
@@ -433,14 +390,7 @@ def test_capsule_camera_off_skips_capture_stores_none_and_resets_toggle(
         assert window.camera_btn.isChecked() is True
         assert window.camera_btn.toolTip() == "Screenshot on (Ctrl+Shift+S)"
 
-        deadline = time.time() + 15.0
-        while time.time() < deadline:
-            app.processEvents()
-            if len(emitted) >= 1:
-                break
-            time.sleep(0.01)
-        app.processEvents()
-        assert len(emitted) == 1
+        wait_for_count(app, emitted, 1)
         assert cs.flush() is True
 
         # capture_for_engine was never called and engine received capture=None

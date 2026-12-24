@@ -17,34 +17,34 @@ if [ -z "${TOKEN}" ]; then
   exit 1
 fi
 
-AUTH_HEADER="X-Shadow-Token: ${TOKEN}"
+# Pass the auth header through stdin (-K -) so the token does not appear on curl's command line (#159 F12).
+curl_auth() {
+  printf 'header = "X-Shadow-Token: %s"\n' "${TOKEN}" | curl -s -K - "$@"
+}
 
 echo "=== 1. Checking bridge status ==="
-curl -s -H "${AUTH_HEADER}" "${BASE_URL}/status"
+curl_auth "${BASE_URL}/status"
 echo -e "\n"
 
 echo "=== 2. Showing thinking caption ==="
-curl -s -X POST "${BASE_URL}/caption" \
+curl_auth -X POST "${BASE_URL}/caption" \
   -H "Content-Type: application/json" \
-  -H "${AUTH_HEADER}" \
   -d '{"text": "AI is analyzing active screen...", "duration": 3.0}'
 echo -e "\n"
 
 sleep 1
 
 echo "=== 3. Flying cursor to (750, 400) ==="
-curl -s -X POST "${BASE_URL}/cursor" \
+curl_auth -X POST "${BASE_URL}/cursor" \
   -H "Content-Type: application/json" \
-  -H "${AUTH_HEADER}" \
   -d '{"x": 750, "y": 400, "label": "Review this function definition", "duration": 3.0, "color": "#3B82F6"}'
 echo -e "\n"
 
 sleep 3
 
 echo "=== 4. Dropping multi-markers ==="
-curl -s -X POST "${BASE_URL}/cursors" \
+curl_auth -X POST "${BASE_URL}/cursors" \
   -H "Content-Type: application/json" \
-  -H "${AUTH_HEADER}" \
   -d '{
     "markers": [
       {"x": 200, "y": 150, "label": "Step 1", "color": "#10B981"},
@@ -56,9 +56,8 @@ echo -e "\n"
 sleep 3
 
 echo "=== 5. Highlighting a region for 3 seconds ==="
-curl -s -X POST "${BASE_URL}/highlight" \
+curl_auth -X POST "${BASE_URL}/highlight" \
   -H "Content-Type: application/json" \
-  -H "${AUTH_HEADER}" \
   -d '{
     "regions": [
       {"x": 150, "y": 120, "w": 400, "h": 250, "label": "Settings panel"}
@@ -70,6 +69,5 @@ echo -e "\n"
 sleep 3
 
 echo "=== 6. Clearing overlay ==="
-curl -s -X POST "${BASE_URL}/clear" \
-  -H "${AUTH_HEADER}"
+curl_auth -X POST "${BASE_URL}/clear"
 echo -e "\n"

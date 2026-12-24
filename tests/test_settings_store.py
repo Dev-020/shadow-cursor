@@ -672,15 +672,8 @@ def test_precedence_level_4_dotenv_wins_over_default(monkeypatch, tmp_path):
     assert val == "model-from-dotenv"
 
 
-@pytest.mark.medium
-def test_precedence_level_3_settings_file_wins_over_dotenv_and_default(monkeypatch, tmp_path):
-    """Level 3: settings.json applied to environ wins over .env and default."""
-    from dotenv import load_dotenv
-    from src.config import _env_text
-
-    monkeypatch.delenv(SETTING_NAME, raising=False)
-    monkeypatch.delenv("SHADOW_CURSOR_SKIP_DOTENV", raising=False)
-
+def _write_precedence_files(tmp_path):
+    """Write a settings.json and .env file for precedence tests."""
     settings_file = str(tmp_path / "settings.json")
     save(
         settings_file,
@@ -690,9 +683,21 @@ def test_precedence_level_3_settings_file_wins_over_dotenv_and_default(monkeypat
         trusted=(),
         extra={},
     )
-
     dotenv_file = tmp_path / ".env"
     dotenv_file.write_text(f"{SETTING_NAME}=model-from-dotenv\n", encoding="utf-8")
+    return settings_file, dotenv_file
+
+
+@pytest.mark.medium
+def test_precedence_level_3_settings_file_wins_over_dotenv_and_default(monkeypatch, tmp_path):
+    """Level 3: settings.json applied to environ wins over .env and default."""
+    from dotenv import load_dotenv
+    from src.config import _env_text
+
+    monkeypatch.delenv(SETTING_NAME, raising=False)
+    monkeypatch.delenv("SHADOW_CURSOR_SKIP_DOTENV", raising=False)
+
+    settings_file, dotenv_file = _write_precedence_files(tmp_path)
 
     # App startup sequence:
     loaded = load(settings_file)
@@ -713,18 +718,7 @@ def test_precedence_level_2_environ_wins_over_settings_file_and_dotenv(monkeypat
     monkeypatch.setenv(SETTING_NAME, "model-from-env")
     monkeypatch.delenv("SHADOW_CURSOR_SKIP_DOTENV", raising=False)
 
-    settings_file = str(tmp_path / "settings.json")
-    save(
-        settings_file,
-        values={SETTING_NAME: "model-from-settings"},
-        target_current=None,
-        target_recent=(),
-        trusted=(),
-        extra={},
-    )
-
-    dotenv_file = tmp_path / ".env"
-    dotenv_file.write_text(f"{SETTING_NAME}=model-from-dotenv\n", encoding="utf-8")
+    settings_file, dotenv_file = _write_precedence_files(tmp_path)
 
     # App startup sequence:
     loaded = load(settings_file)
@@ -745,18 +739,7 @@ def test_precedence_level_1_launch_flag_wins_over_all(monkeypatch, tmp_path):
     monkeypatch.setenv(SETTING_NAME, "model-from-env")
     monkeypatch.delenv("SHADOW_CURSOR_SKIP_DOTENV", raising=False)
 
-    settings_file = str(tmp_path / "settings.json")
-    save(
-        settings_file,
-        values={SETTING_NAME: "model-from-settings"},
-        target_current=None,
-        target_recent=(),
-        trusted=(),
-        extra={},
-    )
-
-    dotenv_file = tmp_path / ".env"
-    dotenv_file.write_text(f"{SETTING_NAME}=model-from-dotenv\n", encoding="utf-8")
+    settings_file, dotenv_file = _write_precedence_files(tmp_path)
 
     # App startup sequence:
     # 1. Launch args apply overrides first

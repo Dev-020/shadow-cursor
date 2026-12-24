@@ -22,17 +22,12 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 import pytest
 from PyQt6.QtGui import QColor
-from PyQt6.QtWidgets import QApplication
 
 import src.overlay.window as window_module
+from overlay_test_helpers import app, overlay  # noqa: F401
 from src.config import ANIMATION_CONFIG, NOCTURNE_PALETTE
 from src.overlay.pointer import Pointer
 from src.overlay.window import OverlayWindow
-
-
-@pytest.fixture(scope="module")
-def app():
-    return QApplication.instance() or QApplication(sys.argv)
 
 
 # -- the scenario, and what it recorded from the old OverlayWindow ----------------------------
@@ -340,14 +335,6 @@ def test_the_pointer_reads_no_clock():
 DELEGATED = ("cursor_x cursor_y cursor_angle cursor_scale cursor_color mode active_flight "
              "flight_start_time flight_duration current_label dwell_start_time dwell_duration "
              "cursor_state spinner_angle turn_started_at approval_badge_text breathe_phase").split()
-
-
-@pytest.fixture
-def overlay(app):
-    window = OverlayWindow(queue.Queue())
-    window.timer.stop()
-    yield window
-    window.close()
 
 
 @pytest.mark.medium

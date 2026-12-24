@@ -1,3 +1,4 @@
+# QT_QPA_PLATFORM: offscreen-safe (measured 2026-12-23, 24/24 passed; #151).
 import os
 import time
 from datetime import datetime, timezone
@@ -83,21 +84,24 @@ def test_artifacts_widget_eliding_title_no_min_width():
     label = ElidingLabel("A very long title that should be elided because it is longer than the allowed width.")
     assert label.minimumSizeHint().width() == 10
 
+def _make_fake_rec(tmp_path, t, i, d, k, v=1):
+    class FakeRec:
+        def __init__(self, title, aid, created, kind, ver=1):
+            self.title = title
+            self.artifact_id = aid
+            self.created_at = created
+            self.kind = kind
+            self.version = ver
+            self.path = str(tmp_path / f"{aid}.md")
+
+    return FakeRec(t, i, d, k, v)
+
+
 def test_artifacts_widget_refresh_keeps_selection(tmp_path, monkeypatch):
     store = ArtifactStore(tmp_path / "artifacts", runs_root=tmp_path)
-    
-    class FakeRec:
-        def __init__(self, t, i, d, k, v=1):
-            self.title = t
-            self.artifact_id = i
-            self.created_at = d
-            self.kind = k
-            self.version = v
-            self.path = str(tmp_path / f"{i}.md")
-            
     items = [
-        FakeRec("T1", "1", "2026-10-09T10:00:00Z", "document"),
-        FakeRec("T2", "2", "2026-10-08T10:00:00Z", "figure"),
+        _make_fake_rec(tmp_path, "T1", "1", "2026-10-09T10:00:00Z", "document"),
+        _make_fake_rec(tmp_path, "T2", "2", "2026-10-08T10:00:00Z", "figure"),
     ]
     monkeypatch.setattr(store, "list", lambda limit: items)
     monkeypatch.setattr(store, "versions", lambda aid: [items[0]] if aid == "1" else [items[1]])
@@ -116,23 +120,13 @@ def test_artifacts_widget_refresh_keeps_selection(tmp_path, monkeypatch):
 
 def test_artifacts_widget_version_stepping(tmp_path, monkeypatch):
     store = ArtifactStore(tmp_path / "artifacts", runs_root=tmp_path)
-    
-    class FakeRec:
-        def __init__(self, t, i, d, k, v=1):
-            self.title = t
-            self.artifact_id = i
-            self.created_at = d
-            self.kind = k
-            self.version = v
-            self.path = str(tmp_path / f"{i}.md")
-            
     items = [
-        FakeRec("T1", "1", "2026-10-09T10:00:00Z", "document", 3),
+        _make_fake_rec(tmp_path, "T1", "1", "2026-10-09T10:00:00Z", "document", 3),
     ]
     versions = [
-        FakeRec("T1", "1", "2026-10-09T10:00:00Z", "document", 1),
-        FakeRec("T1", "1", "2026-10-09T10:00:00Z", "document", 2),
-        FakeRec("T1", "1", "2026-10-09T10:00:00Z", "document", 3),
+        _make_fake_rec(tmp_path, "T1", "1", "2026-10-09T10:00:00Z", "document", 1),
+        _make_fake_rec(tmp_path, "T1", "1", "2026-10-09T10:00:00Z", "document", 2),
+        _make_fake_rec(tmp_path, "T1", "1", "2026-10-09T10:00:00Z", "document", 3),
     ]
     monkeypatch.setattr(store, "list", lambda limit: items)
     monkeypatch.setattr(store, "versions", lambda aid: versions)
@@ -168,17 +162,8 @@ def test_artifacts_widget_late_result_dropped(tmp_path, monkeypatch):
 
 def test_artifacts_widget_open_requested(tmp_path, monkeypatch):
     store = ArtifactStore(tmp_path / "artifacts", runs_root=tmp_path)
-    class FakeRec:
-        def __init__(self, t, i, d, k, v=1):
-            self.title = t
-            self.artifact_id = i
-            self.created_at = d
-            self.kind = k
-            self.version = v
-            self.path = str(tmp_path / f"{i}.md")
-    
     widget = ArtifactsWidget(store=store, runner=fake_runner)
-    widget._versions = [FakeRec("T1", "1", "d", "document", 1)]
+    widget._versions = [_make_fake_rec(tmp_path, "T1", "1", "d", "document", 1)]
     widget._current_version_index = 0
     
     opened = []
@@ -189,17 +174,8 @@ def test_artifacts_widget_open_requested(tmp_path, monkeypatch):
 
 def test_artifacts_widget_save_as(tmp_path, monkeypatch):
     store = ArtifactStore(tmp_path / "artifacts", runs_root=tmp_path)
-    class FakeRec:
-        def __init__(self, t, i, d, k, v=1):
-            self.title = t
-            self.artifact_id = i
-            self.created_at = d
-            self.kind = k
-            self.version = v
-            self.path = str(tmp_path / f"{i}.md")
-            
     widget = ArtifactsWidget(store=store, runner=fake_runner)
-    widget._versions = [FakeRec("T1", "1", "d", "document", 1)]
+    widget._versions = [_make_fake_rec(tmp_path, "T1", "1", "d", "document", 1)]
     widget._current_version_index = 0
     
     # Inject dialog

@@ -4,42 +4,30 @@ Unit tests for Qt Quick formula rendering, figures, strokes, and spotlights (#08
 
 import gc
 import os
-import queue
-import sys
 from unittest.mock import MagicMock
 
 import pytest
-from PyQt6 import sip
-from PyQt6.QtCore import QCoreApplication, QEvent, QObject, QUrl, pyqtSignal
-from PyQt6.QtGui import QCloseEvent, QGuiApplication, QImage, QShowEvent, QWindow
+from PyQt6.QtCore import QObject, QUrl, pyqtSignal
+from PyQt6.QtGui import QImage
 from PyQt6.QtQml import QQmlComponent, QQmlEngine
-from PyQt6.QtQuick import QQuickView, QQuickWindow, QSGRendererInterface
-from PyQt6.QtWidgets import QApplication
+from PyQt6.QtQuick import QQuickView, QQuickWindow
 
 from quick_layer_test_helpers import (  # noqa: F401
     DRAWING_LAYER_QML,
     HERE,
-    OPAQUE_SQUARE_QML,
+    QML_DIR,
     _cleanup_qt_quick_objects,
     app,
+    load_qml,
     make_test_png,
+    qml_items,
     scan_qml_for_render_guards,
     scan_qml_for_security,
+    settle,
+    software_layer,
 )
-from src.overlay.window import OverlayWindow, DrawingsWindow
-from src.zorder import WindowStack
-from src.overlay.drawing.engine import (
-    D3D11_MAX_TEXTURE,
-    ENGINES,
-    choose_drawing_engine,
-)
-from src.overlay.drawing.layer import (
-    QuickDrawingLayer,
-    QuickLayerError,
-    create_quick_layer,
-)
-import src.overlay.drawing.layer as layer_module
-from window_protection import is_click_through
+from src.overlay.window import DrawingsWindow
+from src.overlay.drawing.layer import QuickDrawingLayer
 
 pytestmark = pytest.mark.medium
 
@@ -335,9 +323,7 @@ def test_qml_notetext_and_textnote_load_with_and_without_url(app):
     engine = QQmlEngine()
     engine.addImageProvider("math", MathImageProvider(math_images))
 
-    qml_dir = os.path.join(HERE, "..", "src", "overlay", "drawing", "qml")
-    note_text_comp = QQmlComponent(engine, QUrl.fromLocalFile(os.path.join(qml_dir, "NoteText.qml")))
-    assert note_text_comp.status() == QQmlComponent.Status.Ready, [e.toString() for e in note_text_comp.errors()]
+    note_text_comp = load_qml(engine, "NoteText.qml")
 
     # 1. NoteText with ready URL and with unready URL
     obj1 = note_text_comp.createWithInitialProperties({
@@ -355,8 +341,7 @@ def test_qml_notetext_and_textnote_load_with_and_without_url(app):
     assert obj1.property("contentHeight") > 0
 
     # 2. TextNote: outline mode for short text without formula
-    text_note_comp = QQmlComponent(engine, QUrl.fromLocalFile(os.path.join(qml_dir, "TextNote.qml")))
-    assert text_note_comp.status() == QQmlComponent.Status.Ready, [e.toString() for e in text_note_comp.errors()]
+    text_note_comp = load_qml(engine, "TextNote.qml")
 
     note_outline = text_note_comp.createWithInitialProperties({
         "props": {"text": "Short note", "style": "auto"},
@@ -388,7 +373,6 @@ def test_qml_notetext_and_textnote_load_with_and_without_url(app):
 def test_caption_qml_preserves_plain_text_size_within_1px(app):
     """#081 A4a S2 Decision 8: Caption plain text size matches within 1 px."""
     engine = QQmlEngine()
-    qml_dir = os.path.join(HERE, "..", "src", "overlay", "drawing", "qml")
 
     # Baseline plain Text item with exact Caption font properties
     baseline_comp = QQmlComponent(engine)
@@ -405,7 +389,7 @@ Text {
     assert baseline_obj is not None
 
     # NoteText item with matching properties
-    note_text_comp = QQmlComponent(engine, QUrl.fromLocalFile(os.path.join(qml_dir, "NoteText.qml")))
+    note_text_comp = QQmlComponent(engine, QUrl.fromLocalFile(os.path.join(QML_DIR, "NoteText.qml")))
     note_obj = note_text_comp.createWithInitialProperties({
         "segments": [{"kind": "text", "text": "Sample plain text caption for sizing test"}],
         "fontFamily": "Segoe UI",
@@ -424,7 +408,6 @@ Text {
 def test_create_quick_layer_math_provider_wiring_and_image_source_size(app):
     """B1: create_quick_layer registers and keeps alive math provider; QML Image loads formula without warnings."""
     import time
-    from PyQt6.QtQuick import QQuickWindow
     from src.overlay.drawing.layer import create_quick_layer
     from src.overlay.drawing.mathimages import MathImages
     from src.overlay.drawing.model import AddText, DrawingStore, Owner
@@ -461,13 +444,7 @@ def test_create_quick_layer_math_provider_wiring_and_image_source_size(app):
             app.processEvents()
             time.sleep(0.01)
 
-        imgs = []
-        def walk(o):
-            for c in o.childItems():
-                if c.metaObject().className().startswith("QQuickImage"):
-                    imgs.append(c)
-                walk(c)
-        walk(layer.rootObject())
+        imgs = qml_items(layer.rootObject(), "QQuickImage")
         loaded = [i for i in imgs if str(i.property("source").toString()).startswith("image://math/")]
         assert len(loaded) >= 1
         assert all(i.property("sourceSize").width() == 40 for i in loaded)
@@ -480,7 +457,6 @@ def test_create_quick_layer_math_provider_wiring_and_image_source_size(app):
 
 def test_math_renderer_pixel_size_matches_text_for_note_and_caption(app):
     """M1: formulas render at the text's pixel size (15.0 px for notes, 16.0 px for captions)."""
-    import time
     from src.math_render import MathRenderer
     from src.overlay.drawing.mathimages import MathImages
     from src.overlay.drawing.listmodel import DrawingListModel, ROLE_SEGMENTS
@@ -502,9 +478,7 @@ def test_math_renderer_pixel_size_matches_text_for_note_and_caption(app):
         model.sync(store)
         model.data(model.index(0, 0), ROLE_SEGMENTS)
         r.wait_for_idle(5)
-        for _ in range(5):
-            app.processEvents()
-            time.sleep(0.01)
+        settle(app, 5)
 
         assert calls, "fake_render was not called"
         assert calls[0][2] == 15.0, f"expected note formula at 15.0 px, got {calls[0][2]}"
@@ -517,9 +491,7 @@ def test_math_renderer_pixel_size_matches_text_for_note_and_caption(app):
         m2.sync(cap_store)
         m2.data(m2.index(0, 0), ROLE_SEGMENTS)
         r.wait_for_idle(5)
-        for _ in range(5):
-            app.processEvents()
-            time.sleep(0.01)
+        settle(app, 5)
 
         assert calls, "fake_render was not called for caption"
         assert calls[0][2] == 16.0, f"expected caption formula at 16.0 px, got {calls[0][2]}"
@@ -532,14 +504,12 @@ def test_caption_qml_matches_the_a4b_baseline_for_short_and_long_text(app):
     from PyQt6.QtQuick import QQuickItem
     from PyQt6 import sip
 
-    qml_dir = os.path.join(HERE, "..", "src", "overlay", "drawing", "qml")
     baseline_dir = os.path.join(HERE, "fixtures", "caption_baseline")
 
     engine = QQmlEngine()
     keep = []
     def make(path, props):
-        comp = QQmlComponent(engine, QUrl.fromLocalFile(path))
-        assert comp.status() == QQmlComponent.Status.Ready, [e.toString() for e in comp.errors()]
+        comp = load_qml(engine, path)
         obj = comp.createWithInitialProperties(props)
         app.processEvents()
         keep.append(obj)
@@ -555,54 +525,53 @@ def test_caption_qml_matches_the_a4b_baseline_for_short_and_long_text(app):
         for txt in (short_txt, long_txt):
             props = {"props": {"text": txt}, "viewWidth": float(vw)}
             old = make(os.path.join(baseline_dir, "Caption.qml"), props)
-            new = make(os.path.join(qml_dir, "Caption.qml"), props)
+            new = make(os.path.join(QML_DIR, "Caption.qml"), props)
             assert abs(old.property("width") - new.property("width")) <= 1.0
             assert abs(old.property("height") - new.property("height")) <= 1.0
 
 
+def _solid_render(width, height, ascent):
+    """A MathRenderer render_fn that returns a white width x height image with `ascent`."""
+    def render(source, display, px, colour, dpr):
+        img = QImage(width, height, QImage.Format.Format_ARGB32_Premultiplied)
+        img.fill(0xFFFFFFFF)
+        return img, ascent
+    return render
+
+
+def _caption_view(provider, model):
+    """A 1280x720 windowless view of DrawingLayer.qml showing `model`."""
+    view = QQuickView()
+    view.engine().addImageProvider("math", provider)
+    view.setInitialProperties({"drawingModel": model, "viewWidth": 1280.0})
+    view.resize(1280, 720)
+    view.setSource(QUrl.fromLocalFile(DRAWING_LAYER_QML))
+    return view
+
+
 def test_caption_band_slot_push_leaves_no_overlap(app):
     """M2: Caption slot heights stack dynamically so slot 1 never overlaps slot 0."""
-    import time
-    from PyQt6.QtQuick import QQuickView
     from src.math_render import MathRenderer
     from src.overlay.drawing.mathimages import MathImages, MathImageProvider
     from src.overlay.drawing.listmodel import DrawingListModel
     from src.overlay.drawing.model import AddCaption, DrawingStore, Owner
 
-    def fake_render(source, display, px, colour, dpr):
-        img = QImage(40, 30, QImage.Format.Format_ARGB32_Premultiplied)
-        img.fill(0xFFFFFFFF)
-        return img, 22.0
-
-    r = MathRenderer(render_fn=fake_render)
+    r = MathRenderer(render_fn=_solid_render(40, 30, 22.0))
     view = None
     try:
         mi = MathImages(r)
         prov = MathImageProvider(mi)
         store = DrawingStore(clock=lambda: 1000.0, geometry=(0, 0, 1280, 720))
         model = DrawingListModel(math_images=mi, dpr=1.0)
-        view = QQuickView()
-        view.engine().addImageProvider("math", prov)
-        view.setInitialProperties({"drawingModel": model, "viewWidth": 1280.0})
-        view.resize(1280, 720)
-        qml_path = os.path.join(HERE, "..", "src", "overlay", "drawing", "qml", "DrawingLayer.qml")
-        view.setSource(QUrl.fromLocalFile(qml_path))
+        view = _caption_view(prov, model)
 
         store.apply(AddCaption(Owner.FRONTLINE, "plain older caption", 30.0))
         store.apply(AddCaption(Owner.FRONTLINE, "newest: the speed is $v = \\frac{d}{t}$ here", 30.0))
         model.sync(store)
         r.wait_for_idle(5)
-        for _ in range(20):
-            app.processEvents()
-            time.sleep(0.01)
+        settle(app, 20)
 
-        caps = []
-        def walk(o):
-            for c in o.childItems():
-                if c.metaObject().className().startswith("Caption_QMLTYPE"):
-                    caps.append(c)
-                walk(c)
-        walk(view.rootObject())
+        caps = qml_items(view.rootObject(), "Caption_QMLTYPE")
         caps.sort(key=lambda c: c.property("slot"))
         assert len(caps) >= 2
         a, b = caps[0], caps[1]
@@ -614,68 +583,51 @@ def test_caption_band_slot_push_leaves_no_overlap(app):
         r.shutdown()
 
 
-def test_text_note_sized_to_widest_line_and_display_formula_centered(app):
-    """m1: TextNote sizes to its text width, and display formula is centered."""
-    qml_dir = os.path.join(HERE, "..", "src", "overlay", "drawing", "qml")
-    engine = QQmlEngine()
-    comp = QQmlComponent(engine, QUrl.fromLocalFile(os.path.join(qml_dir, "TextNote.qml")))
-    assert comp.status() == QQmlComponent.Status.Ready, [e.toString() for e in comp.errors()]
-
-    note_short = comp.createWithInitialProperties({
-        "props": {"text": "ok\nyes", "style": "auto", "color": "#F8FAFC"},
-        "segments": [{"kind": "text", "text": "ok\nyes"}],
+def _note_props(text, segments):
+    """Initial properties of a TextNote at (20, 20) in an 800x600 view."""
+    return {
+        "props": {"text": text, "style": "auto", "color": "#F8FAFC"},
+        "segments": segments,
         "geometry": {"x": 20, "y": 20},
         "viewWidth": 800.0,
         "viewHeight": 600.0,
-    })
+    }
+
+
+def test_text_note_sized_to_widest_line_and_display_formula_centered(app):
+    """m1: TextNote sizes to its text width, and display formula is centered."""
+    engine = QQmlEngine()
+    comp = load_qml(engine, "TextNote.qml")
+
+    note_short = comp.createWithInitialProperties(_note_props("ok\nyes", [{"kind": "text", "text": "ok\nyes"}]))
     assert note_short is not None
     assert note_short.property("width") < 200, f"note width {note_short.property('width')} not sized to text"
 
-    note_disp = comp.createWithInitialProperties({
-        "props": {"text": "see $$x$$", "style": "auto", "color": "#F8FAFC"},
-        "segments": [
+    note_disp = comp.createWithInitialProperties(_note_props("see $$x$$", [
             {"kind": "text", "text": "see "},
             {"kind": "math", "source": "x", "display": True, "raw": "$$x$$", "url": "", "width": 0, "height": 0},
-        ],
-        "geometry": {"x": 20, "y": 20},
-        "viewWidth": 800.0,
-        "viewHeight": 600.0,
-    })
+        ]))
     assert note_disp is not None
     assert note_disp.property("width") < 200
 
 
 def test_long_unbroken_word_stays_inside_plate(app):
     """m2: 300-char unbroken word wraps and stays inside the note's plate."""
-    qml_dir = os.path.join(HERE, "..", "src", "overlay", "drawing", "qml")
     engine = QQmlEngine()
-    comp = QQmlComponent(engine, QUrl.fromLocalFile(os.path.join(qml_dir, "TextNote.qml")))
-    assert comp.status() == QQmlComponent.Status.Ready, [e.toString() for e in comp.errors()]
+    comp = load_qml(engine, "TextNote.qml")
 
     longword = "a" * 300
-    note_long = comp.createWithInitialProperties({
-        "props": {"text": longword, "style": "auto", "color": "#F8FAFC"},
-        "segments": [{"kind": "text", "text": longword}],
-        "geometry": {"x": 20, "y": 20},
-        "viewWidth": 800.0,
-        "viewHeight": 600.0,
-    })
+    note_long = comp.createWithInitialProperties(_note_props(longword, [{"kind": "text", "text": longword}]))
     assert note_long is not None
     assert note_long.property("width") <= 444.5
 
 
 def test_math_images_race_eviction_retains_pending(app):
     """m3: formula evicted from renderer LRU before rendered slot fires is retained in pending."""
-    import time
     from src.math_render import MathRenderer, make_cache_key
     from src.overlay.drawing.mathimages import MathImages
 
-    def fake_render(source, display, px, colour, dpr):
-        img = QImage(20, 20, QImage.Format.Format_ARGB32_Premultiplied)
-        img.fill(0xFFFFFFFF)
-        return img, 15.0
-
-    r = MathRenderer(render_fn=fake_render)
+    r = MathRenderer(render_fn=_solid_render(20, 20, 15.0))
     try:
         mi = MathImages(r)
         ready = []
@@ -685,9 +637,7 @@ def test_math_images_race_eviction_retains_pending(app):
         k2 = make_cache_key("w_1", False, 11.25, "#F8FAFC", 1.0)
         with r._lock:
             r._cache.pop(k2, None)
-        for _ in range(5):
-            app.processEvents()
-            time.sleep(0.01)
+        settle(app, 5)
         assert bool(ready) or len(mi._pending) > 0
     finally:
         r.shutdown()
@@ -741,16 +691,9 @@ def test_visual_config_reaches_model_and_qml(app):
 def test_math_image_provider_survives_gc_when_held_by_view(app):
     """#081 A4b S0: MathImageProvider survives gc.collect() through view reference."""
     import gc
-    from PyQt6.QtQuick import QQuickWindow
-    from src.overlay.drawing.layer import create_quick_layer
     from src.overlay.drawing.mathimages import MathImageProvider
 
-    layer = create_quick_layer(
-        "software",
-        (0, 0, 800, 400),
-        protect=lambda w: None,
-        set_graphics_api=QQuickWindow.setGraphicsApi,
-    )
+    layer, _ = software_layer((0, 0, 800, 400))
     gc.collect()
     provider = layer.engine().imageProvider("math")
     assert provider is not None
@@ -765,47 +708,26 @@ def test_caption_band_leaving_destruction_does_not_break_subsequent_slot_y(app):
     Three captions: C (plain), B (taller, holds a formula) and A (FRONTLINE, leaves first). After A is
     destroyed, B is in slot 0 and C sits below it with the full 6 px gap under B's own height.
     """
-    import time
-    from PyQt6.QtQuick import QQuickView
     from src.math_render import MathRenderer
     from src.overlay.drawing.mathimages import MathImages, MathImageProvider
     from src.overlay.drawing.listmodel import DrawingListModel
     from src.overlay.drawing.model import AddCaption, ClearOwner, DrawingStore, Owner
 
-    def fake_render(source, display, px, colour, dpr):
-        img = QImage(60, 70, QImage.Format.Format_ARGB32_Premultiplied)
-        img.fill(0xFFFFFFFF)
-        return img, 50.0
-
-    r = MathRenderer(render_fn=fake_render)
+    r = MathRenderer(render_fn=_solid_render(60, 70, 50.0))
     try:
         mi = MathImages(r)
         prov = MathImageProvider(mi)
         t = [1000.0]
         store = DrawingStore(clock=lambda: t[0], geometry=(0, 0, 1280, 720))
         model = DrawingListModel(math_images=mi, dpr=1.0)
-        view = QQuickView()
-        view.engine().addImageProvider("math", prov)
-        view.setInitialProperties({"drawingModel": model, "viewWidth": 1280.0})
-        view.resize(1280, 720)
-        qml_path = os.path.join(HERE, "..", "src", "overlay", "drawing", "qml", "DrawingLayer.qml")
-        view.setSource(QUrl.fromLocalFile(qml_path))
-
-        def pump(n):
-            for _ in range(n):
-                app.processEvents()
-                time.sleep(0.01)
+        view = _caption_view(prov, model)
 
         def captions():
             found = {}
-            def walk(o):
-                for c in o.childItems():
-                    if c.metaObject().className().startswith("Caption_QMLTYPE"):
-                        props = c.property("props")
-                        props = props.toVariant() if hasattr(props, "toVariant") else props
-                        found[props["text"][0]] = c
-                    walk(c)
-            walk(view.rootObject())
+            for c in qml_items(view.rootObject(), "Caption_QMLTYPE"):
+                props = c.property("props")
+                props = props.toVariant() if hasattr(props, "toVariant") else props
+                found[props["text"][0]] = c
             return found
 
         store.apply(AddCaption(Owner.OUTSIDE, "C plain caption below", 30.0))
@@ -815,9 +737,9 @@ def test_caption_band_leaving_destruction_does_not_break_subsequent_slot_y(app):
         store.apply(AddCaption(Owner.FRONTLINE, "A plain caption that will leave", 30.0))
         model.sync(store)
         r.wait_for_idle(5)
-        pump(40)
+        settle(app, 40)
         model.sync(store)
-        pump(20)
+        settle(app, 20)
 
         cs = captions()
         assert set(cs) == {"A", "B", "C"}
@@ -827,7 +749,7 @@ def test_caption_band_leaving_destruction_does_not_break_subsequent_slot_y(app):
         # A leaves while still in the tree: B and C already keep the gap under B's own height.
         store.apply(ClearOwner(Owner.FRONTLINE))
         model.sync(store)
-        pump(10)
+        settle(app, 10)
         cs = captions()
         assert cs["C"].y() >= cs["B"].y() + cs["B"].height() + 6.0 - 0.5
 
@@ -835,7 +757,7 @@ def test_caption_band_leaving_destruction_does_not_break_subsequent_slot_y(app):
         t[0] += 1.0
         store.tick()
         model.sync(store)
-        pump(40)
+        settle(app, 40)
 
         cs = captions()
         assert "A" not in cs
@@ -846,6 +768,10 @@ def test_caption_band_leaving_destruction_does_not_break_subsequent_slot_y(app):
         view.close()
     finally:
         r.shutdown()
+
+
+def _inner_image(pic):
+    return next(c for c in pic.childItems() if c.metaObject().className().startswith("QQuickImage"))
 
 
 # -- A4b S2: Figures, registry, provider and Picture.qml ---------------------------------------
@@ -976,7 +902,6 @@ def test_figure_registry_worker_thread_registration_while_gui_reads():
 
 def test_figure_image_provider_serves_registered_unknown_and_survives_gc(app):
     import gc
-    from PyQt6.QtQuick import QQuickWindow
     from src.overlay.drawing.figures import FigureImageProvider, FigureRegistry
     from src.overlay.drawing.layer import create_quick_layer
 
@@ -1056,20 +981,10 @@ def test_drawing_list_model_image_url_role_pins_and_releases():
 
 
 def test_picture_qml_loads_ready_source_size_contain_and_stretch_no_warnings(app):
-    import time
     from PyQt6.QtCore import QPointF
-    from PyQt6.QtQuick import QQuickWindow
-    from src.overlay.drawing.layer import create_quick_layer
     from src.overlay.drawing.model import DrawingStore, PutImage, Owner
 
-    layer = create_quick_layer(
-        "software",
-        (0, 0, 800, 600),
-        protect=lambda w: None,
-        set_graphics_api=QQuickWindow.setGraphicsApi,
-    )
-    qml_warnings = []
-    layer.engine().warnings.connect(lambda ws: qml_warnings.extend(w.toString() for w in ws))
+    layer, qml_warnings = software_layer()
 
     img_w, img_h = 60, 40
     box_w, box_h = 200, 100
@@ -1077,32 +992,14 @@ def test_picture_qml_loads_ready_source_size_contain_and_stretch_no_warnings(app
     fig_id = layer.figures.register_png(png)
     assert fig_id is not None
 
-    def pump():
-        for _ in range(10):
-            app.processEvents()
-            time.sleep(0.01)
-
-    def pictures():
-        found = []
-        def walk(o):
-            for c in o.childItems():
-                if c.metaObject().className().startswith("Picture_QMLTYPE"):
-                    found.append(c)
-                walk(c)
-        walk(layer.rootObject())
-        return found
-
-    def inner_image(pic):
-        return next(c for c in pic.childItems() if c.metaObject().className().startswith("QQuickImage"))
-
     t = [1000.0]
     store = DrawingStore(clock=lambda: t[0], geometry=(0, 0, 800, 600))
     store.apply(PutImage(Owner.OUTSIDE, 20, 30, box_w, box_h, fig_id, fit="contain"))
     store.apply(PutImage(Owner.FRONTLINE, 250, 30, box_w, box_h, fig_id, fit="stretch"))
     layer.sync(store)
-    pump()
+    settle(app, 10)
 
-    pics = pictures()
+    pics = qml_items(layer.rootObject(), "Picture_QMLTYPE")
     assert len(pics) == 2
     scale = min(box_w / img_w, box_h / img_h)
     expected_painted = {
@@ -1111,7 +1008,7 @@ def test_picture_qml_loads_ready_source_size_contain_and_stretch_no_warnings(app
     }
     seen_x = set()
     for p in pics:
-        im = inner_image(p)
+        im = _inner_image(p)
         sz = im.property("sourceSize")
         assert sz.width() == img_w and sz.height() == img_h
         assert im.property("progress") == 1.0
@@ -1127,8 +1024,8 @@ def test_picture_qml_loads_ready_source_size_contain_and_stretch_no_warnings(app
     # An unregistered id leaves the picture empty (its source stays "" until the row changes).
     store.apply(PutImage(Owner.MIDDLEMAN, 50, 300, 100, 100, "fig-ffffffffffffffff"))
     layer.sync(store)
-    pump()
-    sources = [inner_image(p).property("source").toString() for p in pictures()]
+    settle(app, 10)
+    sources = [_inner_image(p).property("source").toString() for p in qml_items(layer.rootObject(), "Picture_QMLTYPE")]
     assert len(sources) == 3
     assert sources.count("") == 1
     assert all(src.startswith("image://figure/fig-") for src in sources if src)
@@ -1137,16 +1034,26 @@ def test_picture_qml_loads_ready_source_size_contain_and_stretch_no_warnings(app
     layer.close()
 
 
+class _StoreSource:
+    """What DrawingsWindow reads from its overlay: the store and the window's rectangle."""
+
+    def __init__(self, store, width, height):
+        self.store = store
+        self.vx, self.vy, self.vw, self.vh = 0, 0, width, height
+
+
+def _assert_widgets_engine_draws_nothing(store):
+    win = DrawingsWindow(_StoreSource(store, 200, 200))
+    win.resize(200, 200)
+    image = win.grab().toImage()
+    assert all(image.pixelColor(x, y).alpha() == 0 for x in range(0, 200, 7) for y in range(0, 200, 7))
+    win.close()
+
+
 def test_widgets_fallback_skips_images_groups_and_parented_drawings(app):
     from PyQt6.QtGui import QPainter, QPixmap
-    from src.overlay.window import DrawingsWindow
     from src.overlay.drawing.model import DrawingStore, PutGroup, PutImage, PutItems, Owner
     from src.overlay.drawing.transform import Transform
-
-    class DummySource:
-        def __init__(self, store):
-            self.store = store
-            self.vx, self.vy, self.vw, self.vh = 0, 0, 800, 600
 
     store = DrawingStore(clock=lambda: 1000.0, geometry=(0, 0, 800, 600))
     trans = Transform.affine(1, 0, 0, 1, 0, 0)
@@ -1163,8 +1070,7 @@ def test_widgets_fallback_skips_images_groups_and_parented_drawings(app):
     drawings = store.drawings()
     assert len(drawings) == 5  # marker, highlight, image, group, child marker
 
-    dummy = DummySource(store)
-    win = DrawingsWindow(dummy)
+    win = DrawingsWindow(_StoreSource(store, 800, 600))
     win.resize(800, 600)
 
     painted_markers = []
@@ -1206,21 +1112,10 @@ def test_widgets_fallback_skips_images_groups_and_parented_drawings(app):
 
 
 def test_quad_highlight_loads_and_uses_curve_renderer(app):
-    import time
-    from PyQt6.QtCore import QObject
-    from PyQt6.QtQuick import QQuickWindow
-    from src.overlay.drawing.layer import create_quick_layer
     from src.overlay.drawing.model import DrawingStore, PutGroup, Owner
     from src.overlay.drawing.transform import Transform
 
-    layer = create_quick_layer(
-        "software",
-        (0, 0, 800, 600),
-        protect=lambda w: None,
-        set_graphics_api=QQuickWindow.setGraphicsApi,
-    )
-    qml_warnings = []
-    layer.engine().warnings.connect(lambda ws: qml_warnings.extend(w.toString() for w in ws))
+    layer, qml_warnings = software_layer()
 
     store = DrawingStore(clock=lambda: 1000.0, geometry=(0, 0, 800, 600))
     trans = Transform.affine(1, 0, 0, 1, 0, 0)
@@ -1229,17 +1124,9 @@ def test_quad_highlight_loads_and_uses_curve_renderer(app):
     )))
     layer.sync(store)
 
-    for _ in range(10):
-        app.processEvents()
-        time.sleep(0.01)
+    settle(app, 10)
 
-    hl_items = []
-    def walk(o):
-        for c in o.childItems():
-            if c.metaObject().className().startswith("Highlight_QMLTYPE"):
-                hl_items.append(c)
-            walk(c)
-    walk(layer.rootObject())
+    hl_items = qml_items(layer.rootObject(), "Highlight_QMLTYPE")
 
     assert len(hl_items) == 1
     hl = hl_items[0]
@@ -1257,20 +1144,10 @@ def test_quad_highlight_loads_and_uses_curve_renderer(app):
 
 
 def test_group_drawings_load_offscreen_no_qml_warnings(app):
-    import time
-    from PyQt6.QtQuick import QQuickWindow
-    from src.overlay.drawing.layer import create_quick_layer
     from src.overlay.drawing.model import DrawingStore, PutGroup, Owner
     from src.overlay.drawing.transform import Transform
 
-    layer = create_quick_layer(
-        "software",
-        (0, 0, 800, 600),
-        protect=lambda w: None,
-        set_graphics_api=QQuickWindow.setGraphicsApi,
-    )
-    qml_warnings = []
-    layer.engine().warnings.connect(lambda ws: qml_warnings.extend(w.toString() for w in ws))
+    layer, qml_warnings = software_layer()
 
     png = make_test_png(100, 80, 0xFF38BDF8)
     fig_id = layer.figures.register_png(png)
@@ -1291,30 +1168,20 @@ def test_group_drawings_load_offscreen_no_qml_warnings(app):
     )))
     layer.sync(store)
 
-    for _ in range(15):
-        app.processEvents()
-        time.sleep(0.01)
+    settle(app, 15)
 
     assert qml_warnings == []
     layer.close()
 
 
 def test_picture_qml_matrix4x4_maps_corners_within_half_pixel(app):
-    import time
     from PyQt6.QtCore import QPointF
-    from PyQt6.QtQuick import QQuickWindow
-    from src.overlay.drawing.layer import create_quick_layer
     from src.overlay.drawing.model import DrawingStore, PutGroup, Owner
     from src.overlay.drawing.transform import Transform
 
     # A layer whose origin is not (0, 0): the store maps global points to layer-local ones.
     vx, vy, vw, vh = 100, 80, 800, 600
-    layer = create_quick_layer(
-        "software",
-        (vx, vy, vw, vh),
-        protect=lambda w: None,
-        set_graphics_api=QQuickWindow.setGraphicsApi,
-    )
+    layer, _ = software_layer((vx, vy, vw, vh))
     png = make_test_png(200, 150, 0xFF38BDF8)
     fig_id = layer.figures.register_png(png)
     assert fig_id is not None
@@ -1331,20 +1198,12 @@ def test_picture_qml_matrix4x4_maps_corners_within_half_pixel(app):
     )))
     layer.sync(store)
 
-    for _ in range(10):
-        app.processEvents()
-        time.sleep(0.01)
+    settle(app, 10)
 
-    pics = []
-    def walk(o):
-        for c in o.childItems():
-            if c.metaObject().className().startswith("Picture_QMLTYPE"):
-                pics.append(c)
-            walk(c)
-    walk(layer.rootObject())
+    pics = qml_items(layer.rootObject(), "Picture_QMLTYPE")
 
     assert len(pics) == 1
-    inner = next(c for c in pics[0].childItems() if c.metaObject().className().startswith("QQuickImage"))
+    inner = _inner_image(pics[0])
 
     # The Image's own corners (item coordinates) land on the mapped corners, minus the layer origin.
     corners_global = [(gx, gy), (gx + gw, gy), (gx + gw, gy + gh), (gx, gy + gh)]
@@ -1360,20 +1219,10 @@ def test_picture_qml_matrix4x4_maps_corners_within_half_pixel(app):
 
 
 def test_group_with_list_colour_and_dict_label_loads_with_no_qml_warnings(app):
-    import time
-    from PyQt6.QtQuick import QQuickWindow
     from src.overlay.drawing.commands import to_store_ops
-    from src.overlay.drawing.layer import create_quick_layer
     from src.overlay.drawing.model import DrawingStore
 
-    layer = create_quick_layer(
-        "software",
-        (0, 0, 800, 600),
-        protect=lambda w: None,
-        set_graphics_api=QQuickWindow.setGraphicsApi,
-    )
-    qml_warnings = []
-    layer.engine().warnings.connect(lambda ws: qml_warnings.extend(w.toString() for w in ws))
+    layer, qml_warnings = software_layer()
 
     store = DrawingStore(clock=lambda: 1000.0, geometry=(0, 0, 800, 600))
     # Through to_store_ops (cleaned there) and as a PutGroup built in-process (cleaned in the store).
@@ -1398,9 +1247,7 @@ def test_group_with_list_colour_and_dict_label_loads_with_no_qml_warnings(app):
     store.apply(raw_group)
     layer.sync(store)
 
-    for _ in range(15):
-        app.processEvents()
-        time.sleep(0.01)
+    settle(app, 15)
 
     assert [w for w in qml_warnings if "Unable to assign" in w] == []
     assert qml_warnings == []
@@ -1410,40 +1257,19 @@ def test_group_with_list_colour_and_dict_label_loads_with_no_qml_warnings(app):
 # -- strokes: lines and paths (#068 P1) --------------------------------------------------------
 
 def _stroke_items(layer):
-    found = []
-
-    def walk(o):
-        for c in o.childItems():
-            if c.metaObject().className().startswith("Stroke_QMLTYPE"):
-                found.append(c)
-            walk(c)
-    walk(layer.rootObject())
-    return found
-
-
-def _quick_layer_for_strokes():
-    from PyQt6.QtQuick import QQuickWindow
-    from src.overlay.drawing.layer import create_quick_layer
-    layer = create_quick_layer("software", (0, 0, 800, 600), protect=lambda w: None,
-                               set_graphics_api=QQuickWindow.setGraphicsApi)
-    warnings = []
-    layer.engine().warnings.connect(lambda ws: warnings.extend(w.toString() for w in ws))
-    return layer, warnings
+    return qml_items(layer.rootObject(), "Stroke_QMLTYPE")
 
 
 def test_stroke_qml_loads_ready_without_a_window(app):
     engine = QQmlEngine()
-    path = os.path.join(HERE, "..", "src", "overlay", "drawing", "qml", "Stroke.qml")
-    component = QQmlComponent(engine, QUrl.fromLocalFile(os.path.abspath(path)))
-    assert component.status() == QQmlComponent.Status.Ready, [e.toString() for e in component.errors()]
+    component = load_qml(engine, "Stroke.qml")
     assert component.create() is not None
 
 
 def test_a_layer_with_every_stroke_variant_loads_with_no_qml_warnings(app):
-    import time
     from src.overlay.drawing.model import DrawingStore, Owner, PutStrokes, parse_effects
 
-    layer, warnings = _quick_layer_for_strokes()
+    layer, warnings = software_layer()
     store = DrawingStore(clock=lambda: 1000.0, geometry=(0, 0, 800, 600))
 
     def line(heads, **extra):
@@ -1467,9 +1293,7 @@ def test_a_layer_with_every_stroke_variant_loads_with_no_qml_warnings(app):
     store.apply(PutStrokes(Owner.FRONTLINE, (line("both", label="effects"),), effects=effects))
     layer.sync(store)
 
-    for _ in range(25):
-        app.processEvents()
-        time.sleep(0.01)
+    settle(app, 25)
 
     strokes = _stroke_items(layer)
     assert len(strokes) == 9
@@ -1478,11 +1302,9 @@ def test_a_layer_with_every_stroke_variant_loads_with_no_qml_warnings(app):
 
 
 def test_stroke_geometry_label_and_default_colour_reach_qml(app):
-    import time
-    from PyQt6.QtCore import QObject
     from src.overlay.drawing.model import DrawingStore, Owner, PutStrokes
 
-    layer, warnings = _quick_layer_for_strokes()
+    layer, warnings = software_layer()
     store = DrawingStore(clock=lambda: 1000.0, geometry=(0, 0, 800, 600))
     store.apply(PutStrokes(Owner.OUTSIDE, (
         ("line", {"points": [[100, 100], [300, 200]], "heads": "end", "width": "thick"}, {"label": "go", "color": "bogus"}),
@@ -1490,9 +1312,7 @@ def test_stroke_geometry_label_and_default_colour_reach_qml(app):
          {"label": "tail", "color": ""}),
     )))
     layer.sync(store)
-    for _ in range(10):
-        app.processEvents()
-        time.sleep(0.01)
+    settle(app, 10)
 
     line, path = _stroke_items(layer)
     assert line.property("widthPx") == 5.0 and path.property("widthPx") == 2.0
@@ -1510,27 +1330,21 @@ def test_stroke_geometry_label_and_default_colour_reach_qml(app):
 
 
 def test_a_stroke_without_draw_on_does_not_animate_and_one_with_it_does(app):
-    import time
-    from PyQt6.QtCore import QObject
     from src.overlay.drawing.model import DrawingStore, Owner, PutStrokes, parse_effects
 
-    layer, warnings = _quick_layer_for_strokes()
+    layer, warnings = software_layer()
     store = DrawingStore(clock=lambda: 1000.0, geometry=(0, 0, 800, 600))
     plain = ("line", {"points": [[10, 10], [200, 90]], "heads": "end", "width": "normal"}, {"label": "", "color": ""})
     store.apply(PutStrokes(Owner.OUTSIDE, (plain,)))
     store.apply(PutStrokes(Owner.FRONTLINE, (plain,), effects=parse_effects([{"type": "draw_on", "duration_ms": 60}])))
     layer.sync(store)
-    for _ in range(5):
-        app.processEvents()
-        time.sleep(0.01)
+    settle(app, 5)
 
     first, second = _stroke_items(layer)
     assert first.findChild(QObject, "drawOnAnimation").property("running") is False
     assert first.property("headsOpacity") == 1.0
     assert second.findChild(QObject, "drawOnAnimation").property("running") is True
-    for _ in range(60):
-        app.processEvents()
-        time.sleep(0.01)
+    settle(app, 60)
     assert second.findChild(QObject, "drawOnAnimation").property("running") is False
     assert second.property("headsOpacity") == 1.0
     assert warnings == []
@@ -1561,13 +1375,7 @@ def test_list_model_returns_head_triangles_for_a_line_and_no_colour_for_a_bad_on
 
 
 def test_widgets_engine_draws_nothing_for_strokes_and_raises_nothing(app):
-    from src.overlay.window import DrawingsWindow
     from src.overlay.drawing.model import DrawingStore, Owner, PutStrokes
-
-    class DummySource:
-        def __init__(self, store):
-            self.store = store
-            self.vx, self.vy, self.vw, self.vh = 0, 0, 200, 200
 
     store = DrawingStore(clock=lambda: 1000.0, geometry=(0, 0, 200, 200))
     store.apply(PutStrokes(Owner.OUTSIDE, (
@@ -1575,33 +1383,23 @@ def test_widgets_engine_draws_nothing_for_strokes_and_raises_nothing(app):
         ("path", {"points": [[10, 190], [100, 20], [190, 190]], "closed": True, "smooth": True}, {"label": "", "color": ""}),
     )))
     assert len(store.drawings()) == 2
-    win = DrawingsWindow(DummySource(store))
-    win.resize(200, 200)
-    image = win.grab().toImage()
-    assert all(image.pixelColor(x, y).alpha() == 0 for x in range(0, 200, 7) for y in range(0, 200, 7))
-    win.close()
+    _assert_widgets_engine_draws_nothing(store)
 
 
 def test_a_stroke_cleared_during_its_draw_on_stops_drawing_on(app):
-    import time
-    from PyQt6.QtCore import QObject
     from src.overlay.drawing.model import ClearOwner, DrawingStore, Owner, PutStrokes, parse_effects
 
-    layer, warnings = _quick_layer_for_strokes()
+    layer, warnings = software_layer()
     store = DrawingStore(clock=lambda: 1000.0, geometry=(0, 0, 800, 600))
     line = ("line", {"points": [[10, 10], [300, 120]], "heads": "end", "width": "normal"}, {"label": "", "color": ""})
     store.apply(PutStrokes(Owner.OUTSIDE, (line,), effects=parse_effects([{"type": "draw_on", "duration_ms": 3000}])))
     layer.sync(store)
-    for _ in range(5):
-        app.processEvents()
-        time.sleep(0.01)
+    settle(app, 5)
     (item,) = _stroke_items(layer)
     assert item.findChild(QObject, "drawOnAnimation").property("running") is True
     store.apply(ClearOwner(Owner.OUTSIDE))
     layer.sync(store)
-    for _ in range(5):
-        app.processEvents()
-        time.sleep(0.01)
+    settle(app, 5)
     (item,) = _stroke_items(layer)
     assert item.property("drawingState") == "leaving"
     assert item.findChild(QObject, "drawOnAnimation").property("running") is False
@@ -1611,13 +1409,6 @@ def test_a_stroke_cleared_during_its_draw_on_stops_drawing_on(app):
 
 # -- ellipses, marks, spotlights and P1's two looks (#068 P2) ----------------------------------
 
-def _settle(app, rounds=25):
-    import time
-    for _ in range(rounds):
-        app.processEvents()
-        time.sleep(0.01)
-
-
 def _svg_numbers(path):
     import re
     return [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", path)]
@@ -1625,17 +1416,14 @@ def _svg_numbers(path):
 
 def test_spotlight_dim_qml_loads_ready_without_a_window(app):
     engine = QQmlEngine()
-    path = os.path.join(HERE, "..", "src", "overlay", "drawing", "qml", "SpotlightDim.qml")
-    component = QQmlComponent(engine, QUrl.fromLocalFile(os.path.abspath(path)))
-    assert component.status() == QQmlComponent.Status.Ready, [e.toString() for e in component.errors()]
+    component = load_qml(engine, "SpotlightDim.qml")
     item = component.create()
     assert item is not None
     assert item.property("visible") is False  # no opacity, nothing drawn
 
 
 def test_the_guards_cover_the_dim_and_it_has_no_text_layer_or_shadow():
-    qml_dir = os.path.join(HERE, "..", "src", "overlay", "drawing", "qml")
-    path = os.path.join(qml_dir, "SpotlightDim.qml")
+    path = os.path.join(QML_DIR, "SpotlightDim.qml")
     with open(path, "r", encoding="utf-8") as fp:
         content = fp.read()
     assert scan_qml_for_render_guards(content) == []
@@ -1646,7 +1434,7 @@ def test_the_guards_cover_the_dim_and_it_has_no_text_layer_or_shadow():
 def test_a_layer_with_ellipses_marks_and_every_effect_loads_with_no_qml_warnings(app):
     from src.overlay.drawing.model import DrawingStore, Owner, PutSpotlights, PutStrokes, parse_effects
 
-    layer, warnings = _quick_layer_for_strokes()
+    layer, warnings = software_layer()
     store = DrawingStore(clock=lambda: 1000.0, geometry=(0, 0, 800, 600))
     ellipse = ("ellipse", {"x": 200, "y": 200, "rx": 90, "width": "normal"}, {"label": "circle", "color": "#F59E0B"})
     oval = ("ellipse", {"x": 500, "y": 200, "rx": 120, "ry": 40, "width": "thick"}, {"label": "", "color": "bogus"})
@@ -1658,7 +1446,7 @@ def test_a_layer_with_ellipses_marks_and_every_effect_loads_with_no_qml_warnings
     store.apply(PutStrokes(Owner.FRONTLINE, (ellipse, oval, under, strike), effects=effects))
     store.apply(PutSpotlights(Owner.FRONTLINE, (({"cx": 300, "cy": 300, "r": 120}, {}), ({"cx": 380, "cy": 300, "r": 120}, {}))))
     layer.sync(store)
-    _settle(app)
+    settle(app)
 
     items = _stroke_items(layer)
     assert len(items) == 8
@@ -1672,14 +1460,13 @@ def test_a_layer_with_ellipses_marks_and_every_effect_loads_with_no_qml_warnings
 
 
 def _multi_effects(item):
-    from PyQt6.QtCore import QObject
     return item.findChildren(QObject, "strokeGlowEffect")
 
 
 def test_a_glowing_stroke_blurs_a_copy_sized_to_its_bounds_and_others_create_nothing(app):
     from src.overlay.drawing.model import DrawingStore, Owner, PutStrokes, parse_effects
 
-    layer, warnings = _quick_layer_for_strokes()
+    layer, warnings = software_layer()
     store = DrawingStore(clock=lambda: 1000.0, geometry=(0, 0, 800, 600))
     shapes = (
         ("line", {"points": [[100, 100], [400, 160]], "heads": "end", "width": "normal"}, {"label": "", "color": ""}),
@@ -1690,7 +1477,7 @@ def test_a_glowing_stroke_blurs_a_copy_sized_to_its_bounds_and_others_create_not
     store.apply(PutStrokes(Owner.OUTSIDE, shapes))
     store.apply(PutStrokes(Owner.FRONTLINE, shapes, effects=parse_effects(["glow"])))
     layer.sync(store)
-    _settle(app)
+    settle(app)
 
     items = _stroke_items(layer)
     plain, glowing = items[:4], items[4:]
@@ -1714,7 +1501,7 @@ def test_two_overlapping_spotlights_make_one_opening_and_the_dim_is_not_drawn_wi
     from src.overlay.drawing.listmodel import spotlight_painter_path
     from src.overlay.drawing.model import ClearOwner, DrawingStore, Owner, PutSpotlights
 
-    layer, warnings = _quick_layer_for_strokes()
+    layer, warnings = software_layer()
     clock = {"now": 1000.0}
     store = DrawingStore(clock=lambda: clock["now"], geometry=(0, 0, 800, 600))
     root = layer.rootObject()
@@ -1727,7 +1514,7 @@ def test_two_overlapping_spotlights_make_one_opening_and_the_dim_is_not_drawn_wi
     clock["now"] += 1.0
     store.tick()
     layer.sync(store)
-    _settle(app, 5)
+    settle(app, 5)
     assert layer.model.spotlightOpacity == pytest.approx(0.40)
     svg = layer.model.spotlightPath
     assert svg.count("M") == 2 and svg.count("Z") == 2  # the layer's rectangle and one merged opening
@@ -1766,7 +1553,6 @@ def test_two_overlapping_spotlights_make_one_opening_and_the_dim_is_not_drawn_wi
 
 
 def QObject_for_tests():
-    from PyQt6.QtCore import QObject
     return QObject
 
 
@@ -1895,13 +1681,7 @@ def test_list_model_gives_every_stroke_kind_its_bounds(app):
 
 
 def test_widgets_engine_skips_ellipses_marks_and_spotlights_without_error(app):
-    from src.overlay.window import DrawingsWindow
     from src.overlay.drawing.model import DrawingStore, Owner, PutSpotlights, PutStrokes
-
-    class DummySource:
-        def __init__(self, store):
-            self.store = store
-            self.vx, self.vy, self.vw, self.vh = 0, 0, 200, 200
 
     store = DrawingStore(clock=lambda: 1000.0, geometry=(0, 0, 200, 200))
     store.apply(PutStrokes(Owner.OUTSIDE, (
@@ -1910,11 +1690,7 @@ def test_widgets_engine_skips_ellipses_marks_and_spotlights_without_error(app):
     )))
     store.apply(PutSpotlights(Owner.OUTSIDE, (({"cx": 100, "cy": 100, "r": 60}, {}),)))
     assert len(store.drawings()) == 3
-    win = DrawingsWindow(DummySource(store))
-    win.resize(200, 200)
-    image = win.grab().toImage()
-    assert all(image.pixelColor(x, y).alpha() == 0 for x in range(0, 200, 7) for y in range(0, 200, 7))
-    win.close()
+    _assert_widgets_engine_draws_nothing(store)
 
 
 def test_a_labelled_marks_chip_sits_above_its_box(app):
@@ -1922,13 +1698,13 @@ def test_a_labelled_marks_chip_sits_above_its_box(app):
 
     box = (300, 300, 400, 24)
     for style in ("underline", "strike"):
-        layer, warnings = _quick_layer_for_strokes()
+        layer, warnings = software_layer()
         store = DrawingStore(clock=lambda: 1000.0, geometry=(0, 0, 800, 600))
         store.apply(PutStrokes(Owner.OUTSIDE, ((
             "mark", {"x": box[0], "y": box[1], "w": box[2], "h": box[3], "style": style, "width": "normal"},
             {"label": "this one", "color": ""}),)))
         layer.sync(store)
-        _settle(app, 10)
+        settle(app, 10)
         chips = []
 
         def walk(o):

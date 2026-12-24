@@ -33,16 +33,10 @@ from enum import Enum
 from types import MappingProxyType
 from typing import Any, Callable, Collection, Dict, List, Mapping, Optional, Set, Tuple
 
+from src.config import VisualConfig
 from src.overlay.drawing import strokes
+from src.transcript import log_once
 from src.overlay_geometry import local_point
-from src.theme import (
-    COLOR_DRAWING_TEXT,
-    FONT_SIZE_3XL,
-    MOTION_DURATION_DRAW_ON,
-    MOTION_DURATION_FADE_IN,
-    MOTION_DURATION_FADE_OUT,
-    MOTION_DURATION_PULSE,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -97,40 +91,43 @@ class Owner(str, Enum):
     USER = "user"  # only through clear_all(), never the queue
 
 
+_VC_DEFAULTS: Mapping[str, Any] = {f.name: f.default for f in fields(VisualConfig)}
+
+
 @dataclass(frozen=True)
 class DrawingLimits:
-    """The store's caps. `src.config.VisualConfig` carries the same names and defaults."""
-    max_drawings_per_owner: int = 50
-    max_items_per_command: int = 50
-    max_captions: int = 3
-    max_label_chars: int = 120
-    max_caption_chars: int = 240
-    outside_default_lifetime_sec: float = 30.0
+    """The store's caps. Shared defaults come from `src.config.VisualConfig`."""
+    max_drawings_per_owner: int = _VC_DEFAULTS["max_drawings_per_owner"]
+    max_items_per_command: int = _VC_DEFAULTS["max_items_per_command"]
+    max_captions: int = _VC_DEFAULTS["max_captions"]
+    max_label_chars: int = _VC_DEFAULTS["max_label_chars"]
+    max_caption_chars: int = _VC_DEFAULTS["max_caption_chars"]
+    outside_default_lifetime_sec: float = _VC_DEFAULTS["outside_default_lifetime_sec"]
     # #081 A3/A4a S0: effects and time
-    fade_in_ms: int = MOTION_DURATION_FADE_IN
-    fade_out_ms: int = MOTION_DURATION_FADE_OUT
-    pulse_period_ms: int = MOTION_DURATION_PULSE
-    pulse_amount: float = 0.20
-    glow_radius: int = 12
-    draw_on_ms: int = MOTION_DURATION_DRAW_ON
-    colour_to_ms: int = MOTION_DURATION_DRAW_ON
-    max_animating: int = 8
+    fade_in_ms: int = _VC_DEFAULTS["fade_in_ms"]
+    fade_out_ms: int = _VC_DEFAULTS["fade_out_ms"]
+    pulse_period_ms: int = _VC_DEFAULTS["pulse_period_ms"]
+    pulse_amount: float = _VC_DEFAULTS["pulse_amount"]
+    glow_radius: int = _VC_DEFAULTS["glow_radius"]
+    draw_on_ms: int = _VC_DEFAULTS["draw_on_ms"]
+    colour_to_ms: int = _VC_DEFAULTS["colour_to_ms"]
+    max_animating: int = _VC_DEFAULTS["max_animating"]
     # #081 A4a: text notes and formulas
-    max_note_chars: int = 400
-    max_note_lines: int = 8
-    text_note_color: str = COLOR_DRAWING_TEXT.upper()
-    text_note_outline_max_chars: int = 40
-    text_note_max_width: int = 420
-    text_note_font_px: int = 15
-    max_formulas_per_note: int = 8
-    max_pinned_math_bytes: int = 32 * 1024 * 1024
-    caption_font_px: int = FONT_SIZE_3XL
+    max_note_chars: int = _VC_DEFAULTS["max_note_chars"]
+    max_note_lines: int = _VC_DEFAULTS["max_note_lines"]
+    text_note_color: str = _VC_DEFAULTS["text_note_color"]
+    text_note_outline_max_chars: int = _VC_DEFAULTS["text_note_outline_max_chars"]
+    text_note_max_width: int = _VC_DEFAULTS["text_note_max_width"]
+    text_note_font_px: int = _VC_DEFAULTS["text_note_font_px"]
+    max_formulas_per_note: int = _VC_DEFAULTS["max_formulas_per_note"]
+    max_pinned_math_bytes: int = _VC_DEFAULTS["max_pinned_math_bytes"]
+    caption_font_px: int = _VC_DEFAULTS["caption_font_px"]
     # #081 A4b: images and groups
-    max_image_bytes: int = 64 * 1024 * 1024
-    max_image_dimension: int = 4096
-    max_unshown_images: int = 8
+    max_image_bytes: int = _VC_DEFAULTS["max_image_bytes"]
+    max_image_dimension: int = _VC_DEFAULTS["max_image_dimension"]
+    max_unshown_images: int = _VC_DEFAULTS["max_unshown_images"]
     # #068: strokes
-    max_points_per_path: int = 64
+    max_points_per_path: int = _VC_DEFAULTS["max_points_per_path"]
     # #068 P2: spotlights (screen-wide, every owner) and how dark the dim around them is
     max_spotlights: int = 8
     spotlight_dim: float = 0.40
@@ -365,7 +362,8 @@ def parse_effects(raw_effects: Any, limits: Optional[DrawingLimits] = None) -> T
                     if duration_ms is not None:
                         eff_params["duration_ms"] = duration_ms
                 parsed.append(Effect(EFFECT_COLOUR_TO, MappingProxyType(eff_params)))
-        except Exception:
+        except Exception as e:
+            log_once(f"overlay.model: parse_effects skipped effect ({type(e).__name__})")
             continue
 
     return tuple(parsed)
@@ -728,6 +726,72 @@ class DrawingStore:
         self._log_cap_once("max_drawings_per_owner", owner, f"the oldest {removed_count} removed")
         return True
 
+    def _clean_label(self, raw: Any, owner: Owner, *, stringify: bool = True) -> str:
+        """Collapse line breaks and cut a label to `max_label_chars`.
+
+        `stringify=True` matches `_put_items`/`_put_strokes` (non-str truthy values become `str(raw)`);
+        `stringify=False` matches `_put_group` (non-str values become `""`).
+        """
+        if stringify:
+            label = raw or ""
+            if not isinstance(label, str):
+                label = str(label)
+        else:
+            label = raw if isinstance(raw, str) else ""
+        label = re.sub(r"[\r\n\u2028\u2029]+", " ", label)
+        if len(label) > self._limits.max_label_chars:
+            self._log_cap_once("max_label_chars", owner, f"a label of {len(label)} characters cut")
+            label = _cut(label, self._limits.max_label_chars)
+        return label
+
+    def _cap_command_items(self, raw_items: Any, owner: Owner) -> Tuple[Any, ...]:
+        items = tuple(raw_items)
+        cap = max(0, self._limits.max_items_per_command)
+        if len(items) > cap:
+            self._log_cap_once("max_items_per_command", owner, f"{len(items)} items, the first {cap} kept")
+            items = items[:cap]
+        return items
+
+    def _enforce_created_owner_cap(self, owner: Owner, now: float, created_ids: List[str]) -> None:
+        owner_cap = max(0, self._limits.max_drawings_per_owner)
+        self._enforce_owner_cap(owner, now, protected_ids=created_ids[-owner_cap:] if owner_cap else ())
+
+    def _map_group_point(self, child: Mapping[str, Any], transform: Any) -> Optional[Tuple[float, float]]:
+        cx, cy = child.get("x"), child.get("y")
+        if cx is None or cy is None:
+            return None
+        try:
+            cx, cy = float(cx), float(cy)
+        except (ValueError, TypeError):
+            # Skip malformed coordinates (non-numeric x/y).
+            return None
+        pt = transform.map_point(cx, cy)
+        if pt is None:
+            return None
+        return local_point(pt[0], pt[1], self._geometry)
+
+    @staticmethod
+    def _map_group_quad(
+        child: Mapping[str, Any],
+        transform: Any,
+    ) -> Optional[Tuple[float, float, float, float, Tuple[float, float], Tuple[float, float], Tuple[float, float], Tuple[float, float]]]:
+        x, y = child.get("x"), child.get("y")
+        w, h = child.get("w"), child.get("h")
+        if x is None or y is None or w is None or h is None:
+            return None
+        try:
+            x, y, w, h = float(x), float(y), float(w), float(h)
+        except (ValueError, TypeError):
+            # Skip malformed rect (non-numeric x/y/w/h).
+            return None
+        c0 = transform.map_point(x, y)
+        c1 = transform.map_point(x + w, y)
+        c2 = transform.map_point(x + w, y + h)
+        c3 = transform.map_point(x, y + h)
+        if c0 is None or c1 is None or c2 is None or c3 is None:
+            return None
+        return x, y, w, h, c0, c1, c2, c3
+
     def _put_items(self, op: PutItems) -> bool:
         owner = Owner(op.owner)
         if op.kind not in (KIND_MARKER, KIND_HIGHLIGHT):
@@ -738,11 +802,7 @@ class DrawingStore:
             if self._mark_leaving(lambda d: d.owner == owner and d.kind == op.kind and d.parent is None, now):
                 changed = True
 
-        items = tuple(op.items)
-        if len(items) > self._limits.max_items_per_command:
-            self._log_cap_once("max_items_per_command", owner,
-                               f"{len(items)} items, the first {self._limits.max_items_per_command} kept")
-            items = items[:max(0, self._limits.max_items_per_command)]
+        items = self._cap_command_items(op.items, owner)
         if not items:
             return changed
 
@@ -752,13 +812,7 @@ class DrawingStore:
         for geometry, props in items:
             gx, gy = float(geometry["x"]), float(geometry["y"])
             lx, ly = local_point(gx, gy, self._geometry)
-            label = props.get("label") or ""
-            if not isinstance(label, str):
-                label = str(label)
-            label = re.sub(r"[\r\n\u2028\u2029]+", " ", label)
-            if len(label) > self._limits.max_label_chars:
-                self._log_cap_once("max_label_chars", owner, f"a label of {len(label)} characters cut")
-                label = _cut(label, self._limits.max_label_chars)
+            label = self._clean_label(props.get("label"), owner, stringify=True)
             color = props.get("color") or ""
             if op.kind == KIND_MARKER:
                 local = {"x": lx, "y": ly}
@@ -767,8 +821,7 @@ class DrawingStore:
             created = self._new(owner, op.kind, local, {"label": label, "color": color}, now, expires_at, parsed_effs)
             created_ids.append(created.id)
             changed = True
-        cap = max(0, self._limits.max_drawings_per_owner)
-        self._enforce_owner_cap(owner, now, protected_ids=created_ids[-cap:] if cap else ())
+        self._enforce_created_owner_cap(owner, now, created_ids)
         return changed
 
     def _put_strokes(self, op: PutStrokes) -> bool:
@@ -779,11 +832,7 @@ class DrawingStore:
             if self._mark_leaving(lambda d: d.owner == owner and d.kind in STROKE_KINDS, now):
                 changed = True
 
-        items = tuple(op.items)
-        cap = max(0, self._limits.max_items_per_command)
-        if len(items) > cap:
-            self._log_cap_once("max_items_per_command", owner, f"{len(items)} items, the first {cap} kept")
-            items = items[:cap]
+        items = self._cap_command_items(op.items, owner)
         if not items:
             return changed
 
@@ -796,20 +845,13 @@ class DrawingStore:
             local_geometry = self._stroke_geometry(owner, kind, geometry)
             if local_geometry is None:
                 continue
-            label = props.get("label") or ""
-            if not isinstance(label, str):
-                label = str(label)
-            label = re.sub(r"[\r\n\u2028\u2029]+", " ", label)
-            if len(label) > self._limits.max_label_chars:
-                self._log_cap_once("max_label_chars", owner, f"a label of {len(label)} characters cut")
-                label = _cut(label, self._limits.max_label_chars)
+            label = self._clean_label(props.get("label"), owner, stringify=True)
             color = props.get("color") or ""
             created = self._new(owner, kind, local_geometry, {"label": label, "color": color},
                                 now, expires_at, parsed_effs)
             created_ids.append(created.id)
             changed = True
-        owner_cap = max(0, self._limits.max_drawings_per_owner)
-        self._enforce_owner_cap(owner, now, protected_ids=created_ids[-owner_cap:] if owner_cap else ())
+        self._enforce_created_owner_cap(owner, now, created_ids)
         return changed
 
     def _stroke_geometry(self, owner: Owner, kind: str, geometry: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
@@ -825,6 +867,7 @@ class DrawingStore:
             try:
                 gx, gy = float(raw[0]), float(raw[1])
             except (TypeError, ValueError, IndexError, KeyError):
+                # Skip malformed point entry (non-numeric or missing x/y).
                 continue
             if not (math.isfinite(gx) and math.isfinite(gy)):
                 continue
@@ -913,11 +956,7 @@ class DrawingStore:
             if self._mark_leaving(lambda d: d.owner == owner and d.kind == KIND_SPOTLIGHT, now):
                 changed = True
 
-        items = tuple(op.items)
-        cap = max(0, self._limits.max_items_per_command)
-        if len(items) > cap:
-            self._log_cap_once("max_items_per_command", owner, f"{len(items)} items, the first {cap} kept")
-            items = items[:cap]
+        items = self._cap_command_items(op.items, owner)
 
         expires_at = self._expires_at(owner, op.duration, now)
         parsed_effs = op.effects if isinstance(op.effects, tuple) else parse_effects(op.effects)
@@ -941,8 +980,7 @@ class DrawingStore:
         for d in live[:max(0, len(live) - max_spotlights)]:
             self._log_cap_once("max_spotlights", d.owner, "the oldest spotlight removed early")
             self._mark_leaving(lambda x, gone=d.id: x.id == gone, now)
-        owner_cap = max(0, self._limits.max_drawings_per_owner)
-        self._enforce_owner_cap(owner, now, protected_ids=created_ids[-owner_cap:] if owner_cap else ())
+        self._enforce_created_owner_cap(owner, now, created_ids)
         return True
 
     def _add_caption(self, op: AddCaption) -> bool:
@@ -1062,6 +1100,129 @@ class DrawingStore:
         self._enforce_owner_cap(op.owner, now, protected_ids={image_d.id})
         return True
 
+    def _cap_group_children(
+        self,
+        children: Tuple[Mapping[str, Any], ...],
+        owner: Owner,
+    ) -> Tuple[Mapping[str, Any], ...]:
+        max_kids = min(max(0, self._limits.max_drawings_per_owner - 1), max(0, self._limits.max_items_per_command))
+        if len(children) > max_kids:
+            cap_name = (
+                "max_drawings_per_owner"
+                if (self._limits.max_drawings_per_owner - 1) <= self._limits.max_items_per_command
+                else "max_items_per_command"
+            )
+            self._log_cap_once(cap_name, owner, f"{len(children)} children, kept {max_kids}")
+            return children[:max_kids]
+        return children
+
+    def _group_marker_child(
+        self,
+        child: Mapping[str, Any],
+        transform: Any,
+        owner: Owner,
+    ) -> Optional[Tuple[str, Dict[str, Any], Dict[str, Any]]]:
+        pt = self._map_group_point(child, transform)
+        if pt is None:
+            return None
+        lx, ly = pt
+        label = self._clean_label(child.get("label"), owner, stringify=False)
+        color = child.get("color")
+        if not isinstance(color, str):
+            color = ""
+        return (KIND_MARKER, {"x": lx, "y": ly}, {"label": label, "color": color})
+
+    def _group_text_child(
+        self,
+        child: Mapping[str, Any],
+        transform: Any,
+        owner: Owner,
+    ) -> Optional[Tuple[str, Dict[str, Any], Dict[str, Any]]]:
+        pt = self._map_group_point(child, transform)
+        if pt is None:
+            return None
+        lx, ly = pt
+        text_clean = self._clean_note_text(child.get("text", ""), owner)
+        style_val = child.get("style", "auto")
+        style = style_val if style_val in ("outline", "plate") else "auto"
+        color_val = child.get("color")
+        color = color_val if (isinstance(color_val, str) and color_val) else self._limits.text_note_color
+        return (KIND_TEXT, {"x": lx, "y": ly}, {"text": text_clean, "color": color, "style": style})
+
+    def _group_highlight_child(
+        self,
+        child: Mapping[str, Any],
+        transform: Any,
+        owner: Owner,
+    ) -> Optional[Tuple[str, Dict[str, Any], Dict[str, Any]]]:
+        mapped = self._map_group_quad(child, transform)
+        if mapped is None:
+            return None
+        _x, _y, _w, _h, c0, c1, c2, c3 = mapped
+        quad = [list(local_point(c[0], c[1], self._geometry)) for c in (c0, c1, c2, c3)]
+        label = self._clean_label(child.get("label"), owner, stringify=False)
+        color = child.get("color")
+        if not isinstance(color, str):
+            color = ""
+        return (KIND_HIGHLIGHT, {"quad": quad}, {"label": label, "color": color})
+
+    @staticmethod
+    def _group_image_child(
+        child: Mapping[str, Any],
+        transform: Any,
+        transform_cls: Any,
+        bounds: Tuple[float, float, float, float],
+    ) -> Optional[Tuple[str, Dict[str, Any], Dict[str, Any]]]:
+        mapped = DrawingStore._map_group_quad(child, transform)
+        if mapped is None:
+            return None
+        x, y, w, h, c0, c1, c2, c3 = mapped
+        if w < 1.0 or h < 1.0:
+            return None
+        image_id = child.get("image_id")
+        if not (isinstance(image_id, str) and FIG_ID_PATTERN.match(image_id)):
+            return None
+        fit = child.get("fit", "contain")
+        if fit not in ("contain", "stretch"):
+            fit = "contain"
+
+        vx, vy, vw, vh = bounds
+        dst_quad = [(c0[0] - vx, c0[1] - vy), (c1[0] - vx, c1[1] - vy),
+                    (c2[0] - vx, c2[1] - vy), (c3[0] - vx, c3[1] - vy)]
+        if any(ptx < -vw or ptx > 2.0 * vw or pty < -vh or pty > 2.0 * vh for ptx, pty in dst_quad):
+            return None
+
+        src_quad = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
+        img_trans = transform_cls.quad_to_quad(src_quad, dst_quad)
+        if img_trans is None:
+            return None
+        return (
+            KIND_IMAGE,
+            {"x": x, "y": y, "w": w, "h": h, "matrix": list(img_trans.matrix)},
+            {"image_id": image_id, "fit": fit},
+        )
+
+    def _clean_group_child(
+        self,
+        child: Any,
+        transform: Any,
+        transform_cls: Any,
+        owner: Owner,
+        bounds: Tuple[float, float, float, float],
+    ) -> Optional[Tuple[str, Dict[str, Any], Dict[str, Any]]]:
+        if not isinstance(child, dict):
+            return None
+        ckind = child.get("kind")
+        if ckind == KIND_MARKER:
+            return self._group_marker_child(child, transform, owner)
+        if ckind == KIND_TEXT:
+            return self._group_text_child(child, transform, owner)
+        if ckind == KIND_HIGHLIGHT:
+            return self._group_highlight_child(child, transform, owner)
+        if ckind == KIND_IMAGE:
+            return self._group_image_child(child, transform, transform_cls, bounds)
+        return None
+
     def _put_group(self, op: PutGroup) -> bool:
         if op.transform is None:
             return False
@@ -1069,194 +1230,34 @@ class DrawingStore:
         if not isinstance(op.transform, Transform):
             return False
 
-        max_kids = min(max(0, self._limits.max_drawings_per_owner - 1), max(0, self._limits.max_items_per_command))
-        if len(op.children) > max_kids:
-            cap_name = "max_drawings_per_owner" if (self._limits.max_drawings_per_owner - 1) <= self._limits.max_items_per_command else "max_items_per_command"
-            self._log_cap_once(cap_name, op.owner, f"{len(op.children)} children, kept {max_kids}")
-            kids = op.children[:max_kids]
-        else:
-            kids = op.children
-
+        kids = self._cap_group_children(op.children, op.owner)
         vx, vy, vw, vh = self._geometry
-        vw = max(1.0, float(vw))
-        vh = max(1.0, float(vh))
+        bounds = (vx, vy, max(1.0, float(vw)), max(1.0, float(vh)))
 
         valid_children = []
-
         for child in kids:
-            if not isinstance(child, dict):
-                continue
-            ckind = child.get("kind")
-            if ckind == KIND_GROUP:
-                continue
-
-            if ckind == KIND_MARKER:
-                cx, cy = child.get("x"), child.get("y")
-                if cx is None or cy is None:
-                    continue
-                try:
-                    cx, cy = float(cx), float(cy)
-                except (ValueError, TypeError):
-                    continue
-                pt = op.transform.map_point(cx, cy)
-                if pt is None:
-                    continue
-                lx, ly = local_point(pt[0], pt[1], self._geometry)
-                label = child.get("label")
-                if not isinstance(label, str):
-                    label = ""
-                label = re.sub(r"[\r\n\u2028\u2029]+", " ", label)
-                if len(label) > self._limits.max_label_chars:
-                    self._log_cap_once("max_label_chars", op.owner, f"a label of {len(label)} characters cut")
-                    label = _cut(label, self._limits.max_label_chars)
-                color = child.get("color")
-                if not isinstance(color, str):
-                    color = ""
-                valid_children.append((KIND_MARKER, {"x": lx, "y": ly}, {"label": label, "color": color}))
-
-            elif ckind == KIND_TEXT:
-                cx, cy = child.get("x"), child.get("y")
-                if cx is None or cy is None:
-                    continue
-                try:
-                    cx, cy = float(cx), float(cy)
-                except (ValueError, TypeError):
-                    continue
-                pt = op.transform.map_point(cx, cy)
-                if pt is None:
-                    continue
-                lx, ly = local_point(pt[0], pt[1], self._geometry)
-                text_clean = self._clean_note_text(child.get("text", ""), op.owner)
-                style_val = child.get("style", "auto")
-                style = style_val if style_val in ("outline", "plate") else "auto"
-                color_val = child.get("color")
-                color = color_val if (isinstance(color_val, str) and color_val) else self._limits.text_note_color
-                valid_children.append((KIND_TEXT, {"x": lx, "y": ly}, {"text": text_clean, "color": color, "style": style}))
-
-            elif ckind == KIND_HIGHLIGHT:
-                x, y = child.get("x"), child.get("y")
-                w, h = child.get("w"), child.get("h")
-                if x is None or y is None or w is None or h is None:
-                    continue
-                try:
-                    x, y, w, h = float(x), float(y), float(w), float(h)
-                except (ValueError, TypeError):
-                    continue
-                c0 = op.transform.map_point(x, y)
-                c1 = op.transform.map_point(x + w, y)
-                c2 = op.transform.map_point(x + w, y + h)
-                c3 = op.transform.map_point(x, y + h)
-                if c0 is None or c1 is None or c2 is None or c3 is None:
-                    continue
-                lc0 = local_point(c0[0], c0[1], self._geometry)
-                lc1 = local_point(c1[0], c1[1], self._geometry)
-                lc2 = local_point(c2[0], c2[1], self._geometry)
-                lc3 = local_point(c3[0], c3[1], self._geometry)
-                label = child.get("label")
-                if not isinstance(label, str):
-                    label = ""
-                label = re.sub(r"[\r\n\u2028\u2029]+", " ", label)
-                if len(label) > self._limits.max_label_chars:
-                    self._log_cap_once("max_label_chars", op.owner, f"a label of {len(label)} characters cut")
-                    label = _cut(label, self._limits.max_label_chars)
-                color = child.get("color")
-                if not isinstance(color, str):
-                    color = ""
-                quad = [list(lc0), list(lc1), list(lc2), list(lc3)]
-                valid_children.append((KIND_HIGHLIGHT, {"quad": quad}, {"label": label, "color": color}))
-
-            elif ckind == KIND_IMAGE:
-                x, y = child.get("x"), child.get("y")
-                w, h = child.get("w"), child.get("h")
-                if x is None or y is None or w is None or h is None:
-                    continue
-                try:
-                    x, y, w, h = float(x), float(y), float(w), float(h)
-                except (ValueError, TypeError):
-                    continue
-                if w < 1.0 or h < 1.0:
-                    continue
-                image_id = child.get("image_id")
-                if not (isinstance(image_id, str) and FIG_ID_PATTERN.match(image_id)):
-                    continue
-                fit = child.get("fit", "contain")
-                if fit not in ("contain", "stretch"):
-                    fit = "contain"
-
-                c0 = op.transform.map_point(x, y)
-                c1 = op.transform.map_point(x + w, y)
-                c2 = op.transform.map_point(x + w, y + h)
-                c3 = op.transform.map_point(x, y + h)
-                if c0 is None or c1 is None or c2 is None or c3 is None:
-                    continue
-
-                lc0 = (c0[0] - vx, c0[1] - vy)
-                lc1 = (c1[0] - vx, c1[1] - vy)
-                lc2 = (c2[0] - vx, c2[1] - vy)
-                lc3 = (c3[0] - vx, c3[1] - vy)
-
-                out_of_bounds = False
-                for ptx, pty in (lc0, lc1, lc2, lc3):
-                    if ptx < -vw or ptx > 2.0 * vw or pty < -vh or pty > 2.0 * vh:
-                        out_of_bounds = True
-                        break
-                if out_of_bounds:
-                    continue
-
-                src_quad = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
-                dst_quad = [lc0, lc1, lc2, lc3]
-                img_trans = Transform.quad_to_quad(src_quad, dst_quad)
-                if img_trans is None:
-                    continue
-
-                valid_children.append((
-                    KIND_IMAGE,
-                    {
-                        "x": x,
-                        "y": y,
-                        "w": w,
-                        "h": h,
-                        "matrix": list(img_trans.matrix),
-                    },
-                    {"image_id": image_id, "fit": fit},
-                ))
-
+            cleaned = self._clean_group_child(child, op.transform, Transform, op.owner, bounds)
+            if cleaned is not None:
+                valid_children.append(cleaned)
         if not valid_children:
             return False
 
         now = self._clock()
-        changed = False
         if op.replace:
             replaced_group_ids = {d.id for d in self._items if d.owner == op.owner and d.kind == KIND_GROUP}
-            if self._mark_leaving(lambda d: d.id in replaced_group_ids or (d.parent is not None and d.parent in replaced_group_ids), now):
-                changed = True
+            self._mark_leaving(
+                lambda d: d.id in replaced_group_ids or (d.parent is not None and d.parent in replaced_group_ids),
+                now,
+            )
 
         expires_at = self._expires_at(op.owner, op.duration, now)
         parsed_effs = op.effects if isinstance(op.effects, tuple) else parse_effects(op.effects)
         resolved_effs = _resolve_effects(KIND_GROUP, {}, parsed_effs, self._limits)
 
-        group_d = self._new(
-            op.owner,
-            KIND_GROUP,
-            {},
-            {"matrix": list(op.transform.matrix)},
-            now,
-            expires_at,
-            resolved_effs,
-        )
+        group_d = self._new(op.owner, KIND_GROUP, {}, {"matrix": list(op.transform.matrix)}, now, expires_at, resolved_effs)
         created_ids = {group_d.id}
-
         for ckind, cgeom, cprops in valid_children:
-            child_d = self._new(
-                op.owner,
-                ckind,
-                cgeom,
-                cprops,
-                now,
-                expires_at,
-                resolved_effs,
-                parent=group_d.id,
-            )
+            child_d = self._new(op.owner, ckind, cgeom, cprops, now, expires_at, resolved_effs, parent=group_d.id)
             created_ids.add(child_d.id)
 
         self._enforce_owner_cap(op.owner, now, protected_ids=created_ids)

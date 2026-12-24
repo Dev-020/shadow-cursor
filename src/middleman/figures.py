@@ -483,42 +483,25 @@ _ALLOWED_TOP_KEYS = frozenset({
 })
 
 
-def check_spec(spec: dict) -> CheckedSpec:
-    """Validates a figure spec dictionary according to Decision 1.
+class _TextBudget:
+    """Tracks the shared '$' limit across every validated text field in one spec."""
 
-    Raises `FigureRefusal(field, reason)` on the first problem.
-    """
-    if not isinstance(spec, dict):
-        raise FigureRefusal("spec", "spec must be an object")
+    def __init__(self) -> None:
+        self.total_dollars = 0
 
-    try:
-        spec_json = json.dumps(spec)
-    except (TypeError, ValueError) as e:
-        raise FigureRefusal("spec", f"spec must be JSON serializable: {e}") from None
-
-    if len(spec_json) > MAX_SPEC_CHARS:
-        raise FigureRefusal("spec", f"spec exceeds maximum length of {MAX_SPEC_CHARS} characters")
-
-    for k in spec:
-        if k not in _ALLOWED_TOP_KEYS:
-            raise FigureRefusal(k, f"unknown field '{k}'")
-
-    total_dollars = 0
-
-    def check_text(field_name: str, val: Any) -> str:
-        nonlocal total_dollars
+    def check(self, field_name: str, val: Any) -> str:
         if not isinstance(val, str):
             raise FigureRefusal(field_name, "must be a string")
         if "\n" in val or "\r" in val:
             raise FigureRefusal(field_name, "must be a single line")
         if len(val) > MAX_TEXT_CHARS:
             raise FigureRefusal(field_name, f"exceeds maximum length of {MAX_TEXT_CHARS} characters")
-        if val.count("$") % 2 != 0:
+        dollars = val.count("$")
+        if dollars % 2 != 0:
             raise FigureRefusal(field_name, "unmatched '$' in text")
-        total_dollars += val.count("$")
-        if total_dollars > MAX_TOTAL_DOLLARS:
+        self.total_dollars += dollars
+        if self.total_dollars > MAX_TOTAL_DOLLARS:
             raise FigureRefusal(field_name, f"exceeds maximum of {MAX_TOTAL_DOLLARS} '$' characters in all")
-
         if val.endswith("\\"):
             raise FigureRefusal(field_name, "disallowed mathtext command '\\'")
         for m in re.finditer(r"\\([a-zA-Z]+|[^a-zA-Z])", val):
@@ -527,349 +510,359 @@ def check_spec(spec: dict) -> CheckedSpec:
                 raise FigureRefusal(field_name, f"disallowed mathtext command '{cmd}'")
         return val
 
-    # Top-level title
-    checked_title = check_text("title", spec["title"]) if "title" in spec and spec["title"] is not None else None
 
-    # Top-level legend
-    checked_legend: bool | None = None
-    if "legend" in spec and spec["legend"] is not None:
-        if not isinstance(spec["legend"], bool):
-            raise FigureRefusal("legend", "must be a boolean")
-        checked_legend = spec["legend"]
+def _check_known_keys(obj: dict, allowed: tuple[str, ...], field_name: str, where: str) -> None:
+    for k in obj:
+        if k not in allowed:
+            raise FigureRefusal(field_name, f"unknown field '{k}' in {where}")
 
-    # Top-level grid
-    checked_grid = True
-    if "grid" in spec and spec["grid"] is not None:
-        if not isinstance(spec["grid"], bool):
-            raise FigureRefusal("grid", "must be a boolean")
-        checked_grid = spec["grid"]
 
-    # Bars check
-    checked_bars: CheckedBars | None = None
-    has_bars = "bars" in spec and spec["bars"] is not None
-    if has_bars:
-        b_data = spec["bars"]
-        if not isinstance(b_data, dict):
-            raise FigureRefusal("bars", "must be an object")
-        for k in b_data:
-            if k not in ("categories", "groups"):
-                raise FigureRefusal("bars", f"unknown field '{k}' in 'bars'")
-        if "categories" not in b_data or not isinstance(b_data["categories"], list):
-            raise FigureRefusal("bars", "bars requires 'categories' list")
-        cats = b_data["categories"]
-        if len(cats) > MAX_BAR_CATEGORIES:
-            raise FigureRefusal("bars", f"exceeds maximum of {MAX_BAR_CATEGORIES} categories")
-        if len(cats) == 0:
-            raise FigureRefusal("bars", "categories cannot be empty")
-        checked_cats = [check_text("bars", str(cat) if isinstance(cat, (int, float)) and not isinstance(cat, bool) else cat) for cat in cats]
+def _require_finite(val: Any, field_name: str, reason: str) -> float:
+    if type(val) not in (int, float) or not math.isfinite(val):
+        raise FigureRefusal(field_name, reason)
+    return float(val)
 
-        if "groups" not in b_data or not isinstance(b_data["groups"], list):
-            raise FigureRefusal("bars", "bars requires 'groups' list")
-        groups = b_data["groups"]
-        if len(groups) > MAX_BAR_GROUPS:
-            raise FigureRefusal("bars", f"exceeds maximum of {MAX_BAR_GROUPS} groups")
-        if len(groups) == 0:
-            raise FigureRefusal("bars", "groups cannot be empty")
 
-        checked_groups = []
-        for g in groups:
-            if not isinstance(g, dict):
-                raise FigureRefusal("bars", "each bar group must be an object")
-            for k in g:
-                if k not in ("values", "label"):
-                    raise FigureRefusal("bars", f"unknown field '{k}' in bar group")
-            if "values" not in g or not isinstance(g["values"], list):
-                raise FigureRefusal("bars", "bar group requires 'values' list")
-            vals = g["values"]
-            if len(vals) != len(cats):
-                raise FigureRefusal("bars", "values length must match categories length")
-            checked_vals = []
-            for v in vals:
-                if type(v) not in (int, float) or not math.isfinite(v):
-                    raise FigureRefusal("bars", "all values must be finite numbers")
-                if abs(v) > MAX_AXIS_LIMIT:
-                    raise FigureRefusal("bars", f"values must satisfy |value| <= {MAX_AXIS_LIMIT:.0e}")
-                checked_vals.append(float(v))
-            lbl = check_text("bars", g["label"]) if "label" in g and g["label"] is not None else None
-            checked_groups.append(CheckedBarGroup(values=checked_vals, label=lbl))
-        checked_bars = CheckedBars(categories=checked_cats, groups=checked_groups)
+def _check_limit(val: float, field_name: str, prefix: str) -> None:
+    if abs(val) > MAX_AXIS_LIMIT:
+        raise FigureRefusal(field_name, f"{prefix} must satisfy |value| <= {MAX_AXIS_LIMIT:.0e}")
 
-        # "A figure with bars has no functions, series or shade."
-        if spec.get("functions"):
-            raise FigureRefusal("bars", "a figure with bars cannot have functions, series, or shade")
-        if spec.get("series"):
-            raise FigureRefusal("bars", "a figure with bars cannot have functions, series, or shade")
-        if spec.get("shade"):
-            raise FigureRefusal("bars", "a figure with bars cannot have functions, series, or shade")
 
-    # X axis
-    checked_x: CheckedAxisX | None = None
+def _check_optional_finite_limit(val: Any, field_name: str, finite_reason: str, limit_prefix: str) -> float | None:
+    if val is None:
+        return None
+    num = _require_finite(val, field_name, finite_reason)
+    _check_limit(num, field_name, limit_prefix)
+    return num
+
+
+def _check_optional_bool(obj: dict, key: str, field_name: str, reason: str) -> bool | None:
+    if key in obj and obj[key] is not None:
+        if not isinstance(obj[key], bool):
+            raise FigureRefusal(field_name, reason)
+        return obj[key]
+    return None
+
+
+def _check_optional_text(budget: _TextBudget, obj: dict, key: str, field_name: str) -> str | None:
+    if key in obj and obj[key] is not None:
+        return budget.check(field_name, obj[key])
+    return None
+
+
+def _require_list_section(val: Any, field_name: str, max_len: int, max_reason: str) -> list:
+    if not isinstance(val, list):
+        raise FigureRefusal(field_name, "must be a list")
+    if len(val) > max_len:
+        raise FigureRefusal(field_name, max_reason)
+    return val
+
+
+def _check_bar_group(g: Any, num_cats: int, budget: _TextBudget) -> CheckedBarGroup:
+    if not isinstance(g, dict):
+        raise FigureRefusal("bars", "each bar group must be an object")
+    _check_known_keys(g, ("values", "label"), "bars", "bar group")
+    if "values" not in g or not isinstance(g["values"], list):
+        raise FigureRefusal("bars", "bar group requires 'values' list")
+    vals = g["values"]
+    if len(vals) != num_cats:
+        raise FigureRefusal("bars", "values length must match categories length")
+    checked_vals = []
+    for v in vals:
+        num = _require_finite(v, "bars", "all values must be finite numbers")
+        _check_limit(num, "bars", "values")
+        checked_vals.append(num)
+    lbl = _check_optional_text(budget, g, "label", "bars")
+    return CheckedBarGroup(values=checked_vals, label=lbl)
+
+
+def _check_bar_categories(b_data: dict, budget: _TextBudget) -> list[str]:
+    if "categories" not in b_data or not isinstance(b_data["categories"], list):
+        raise FigureRefusal("bars", "bars requires 'categories' list")
+    cats = b_data["categories"]
+    if len(cats) > MAX_BAR_CATEGORIES:
+        raise FigureRefusal("bars", f"exceeds maximum of {MAX_BAR_CATEGORIES} categories")
+    if len(cats) == 0:
+        raise FigureRefusal("bars", "categories cannot be empty")
+    return [
+        budget.check("bars", str(cat) if isinstance(cat, (int, float)) and not isinstance(cat, bool) else cat)
+        for cat in cats
+    ]
+
+
+def _check_bar_groups(b_data: dict, num_cats: int, budget: _TextBudget) -> list[CheckedBarGroup]:
+    if "groups" not in b_data or not isinstance(b_data["groups"], list):
+        raise FigureRefusal("bars", "bars requires 'groups' list")
+    groups = b_data["groups"]
+    if len(groups) > MAX_BAR_GROUPS:
+        raise FigureRefusal("bars", f"exceeds maximum of {MAX_BAR_GROUPS} groups")
+    if len(groups) == 0:
+        raise FigureRefusal("bars", "groups cannot be empty")
+    return [_check_bar_group(g, num_cats, budget) for g in groups]
+
+
+def _check_bars(spec: dict, budget: _TextBudget) -> CheckedBars | None:
+    if "bars" not in spec or spec["bars"] is None:
+        return None
+    b_data = spec["bars"]
+    if not isinstance(b_data, dict):
+        raise FigureRefusal("bars", "must be an object")
+    _check_known_keys(b_data, ("categories", "groups"), "bars", "'bars'")
+    checked_cats = _check_bar_categories(b_data, budget)
+    checked_groups = _check_bar_groups(b_data, len(checked_cats), budget)
+    # "A figure with bars has no functions, series or shade."
+    if spec.get("functions") or spec.get("series") or spec.get("shade"):
+        raise FigureRefusal("bars", "a figure with bars cannot have functions, series, or shade")
+    return CheckedBars(categories=checked_cats, groups=checked_groups)
+
+
+def _check_axis_x(spec: dict, has_bars: bool, budget: _TextBudget) -> CheckedAxisX | None:
     if "x" not in spec or spec["x"] is None:
         if not has_bars:
             raise FigureRefusal("x", "'x' is required")
-    else:
-        x_data = spec["x"]
-        if not isinstance(x_data, dict):
-            raise FigureRefusal("x", "must be an object")
-        for k in x_data:
-            if k not in ("min", "max", "label", "log"):
-                raise FigureRefusal("x", f"unknown field '{k}' in 'x'")
-        if "min" not in x_data or "max" not in x_data:
-            raise FigureRefusal("x", "'x' requires 'min' and 'max'")
-        x_min = x_data["min"]
-        x_max = x_data["max"]
-        if type(x_min) not in (int, float) or not math.isfinite(x_min):
-            raise FigureRefusal("x", "'min' must be a finite number")
-        if type(x_max) not in (int, float) or not math.isfinite(x_max):
-            raise FigureRefusal("x", "'max' must be a finite number")
-        if abs(x_min) > MAX_AXIS_LIMIT or abs(x_max) > MAX_AXIS_LIMIT:
-            raise FigureRefusal("x", f"limits must satisfy |value| <= {MAX_AXIS_LIMIT:.0e}")
-        if x_min >= x_max:
-            raise FigureRefusal("x", "min must be less than max")
-        raw_x_log = x_data.get("log")
-        if raw_x_log is not None and not isinstance(raw_x_log, bool):
-            raise FigureRefusal("x", "'log' must be a boolean")
-        x_log = bool(raw_x_log) if raw_x_log is not None else False
-        if x_log and x_min <= 0:
-            raise FigureRefusal("x", "log scale requires min > 0")
-        x_label = check_text("x", x_data["label"]) if "label" in x_data and x_data["label"] is not None else None
-        checked_x = CheckedAxisX(min=float(x_min), max=float(x_max), label=x_label, log=x_log)
+        return None
+    x_data = spec["x"]
+    if not isinstance(x_data, dict):
+        raise FigureRefusal("x", "must be an object")
+    _check_known_keys(x_data, ("min", "max", "label", "log"), "x", "'x'")
+    if "min" not in x_data or "max" not in x_data:
+        raise FigureRefusal("x", "'x' requires 'min' and 'max'")
+    x_min = _require_finite(x_data["min"], "x", "'min' must be a finite number")
+    x_max = _require_finite(x_data["max"], "x", "'max' must be a finite number")
+    _check_limit(x_min, "x", "limits")
+    _check_limit(x_max, "x", "limits")
+    if x_min >= x_max:
+        raise FigureRefusal("x", "min must be less than max")
+    raw_x_log = _check_optional_bool(x_data, "log", "x", "'log' must be a boolean")
+    x_log = bool(raw_x_log) if raw_x_log is not None else False
+    if x_log and x_min <= 0:
+        raise FigureRefusal("x", "log scale requires min > 0")
+    x_label = _check_optional_text(budget, x_data, "label", "x")
+    return CheckedAxisX(min=x_min, max=x_max, label=x_label, log=x_log)
 
-    # Y axis
-    checked_y: CheckedAxisY = CheckedAxisY()
-    if "y" in spec and spec["y"] is not None:
-        y_data = spec["y"]
-        if not isinstance(y_data, dict):
-            raise FigureRefusal("y", "must be an object")
-        for k in y_data:
-            if k not in ("min", "max", "label", "log"):
-                raise FigureRefusal("y", f"unknown field '{k}' in 'y'")
-        y_min = y_data.get("min")
-        y_max = y_data.get("max")
-        if y_min is not None:
-            if type(y_min) not in (int, float) or not math.isfinite(y_min):
-                raise FigureRefusal("y", "'min' must be a finite number")
-            if abs(y_min) > MAX_AXIS_LIMIT:
-                raise FigureRefusal("y", f"limits must satisfy |value| <= {MAX_AXIS_LIMIT:.0e}")
-            y_min = float(y_min)
-        if y_max is not None:
-            if type(y_max) not in (int, float) or not math.isfinite(y_max):
-                raise FigureRefusal("y", "'max' must be a finite number")
-            if abs(y_max) > MAX_AXIS_LIMIT:
-                raise FigureRefusal("y", f"limits must satisfy |value| <= {MAX_AXIS_LIMIT:.0e}")
-            y_max = float(y_max)
-        if y_min is not None and y_max is not None and y_min >= y_max:
-            raise FigureRefusal("y", "min must be less than max")
-        raw_y_log = y_data.get("log")
-        if raw_y_log is not None and not isinstance(raw_y_log, bool):
-            raise FigureRefusal("y", "'log' must be a boolean")
-        y_log = bool(raw_y_log) if raw_y_log is not None else False
-        if y_log and y_min is not None and y_min <= 0:
-            raise FigureRefusal("y", "log scale requires min > 0")
-        y_label = check_text("y", y_data["label"]) if "label" in y_data and y_data["label"] is not None else None
-        checked_y = CheckedAxisY(min=y_min, max=y_max, label=y_label, log=y_log)
 
-    # Functions
-    checked_functions: list[CheckedFunction] = []
-    if "functions" in spec and spec["functions"] is not None:
-        fns = spec["functions"]
-        if not isinstance(fns, list):
-            raise FigureRefusal("functions", "must be a list")
-        if len(fns) > MAX_FUNCTIONS:
-            raise FigureRefusal("functions", f"at most {MAX_FUNCTIONS} functions allowed")
-        for fn in fns:
-            if not isinstance(fn, dict):
-                raise FigureRefusal("functions", "each function must be an object")
-            for k in fn:
-                if k not in ("expr", "label", "style", "from", "to"):
-                    raise FigureRefusal("functions", f"unknown field '{k}' in function")
-            if "expr" not in fn or not isinstance(fn["expr"], str):
-                raise FigureRefusal("functions", "function requires 'expr' string")
-            expr_str = fn["expr"]
-            compiled = compile_expression(expr_str)
-            lbl = check_text("functions", fn["label"]) if "label" in fn and fn["label"] is not None else None
-            style = fn.get("style", "solid")
-            if style not in ("solid", "dashed", "dotted"):
-                raise FigureRefusal("functions", "style must be one of: solid, dashed, dotted")
-            fn_from = fn.get("from")
-            fn_to = fn.get("to")
-            if fn_from is not None:
-                if type(fn_from) not in (int, float) or not math.isfinite(fn_from):
-                    raise FigureRefusal("functions", "'from' must be a finite number")
-                if abs(fn_from) > MAX_AXIS_LIMIT:
-                    raise FigureRefusal("functions", f"'from' must satisfy |value| <= {MAX_AXIS_LIMIT:.0e}")
-                fn_from = float(fn_from)
-            if fn_to is not None:
-                if type(fn_to) not in (int, float) or not math.isfinite(fn_to):
-                    raise FigureRefusal("functions", "'to' must be a finite number")
-                if abs(fn_to) > MAX_AXIS_LIMIT:
-                    raise FigureRefusal("functions", f"'to' must satisfy |value| <= {MAX_AXIS_LIMIT:.0e}")
-                fn_to = float(fn_to)
-            eff_from = checked_x.min if (fn_from is None and checked_x is not None) else fn_from
-            eff_to = checked_x.max if (fn_to is None and checked_x is not None) else fn_to
-            if eff_from is not None and eff_to is not None and eff_from >= eff_to:
-                raise FigureRefusal("functions", "'from' must be less than 'to'")
-            if checked_x and checked_x.log:
-                if fn_from is not None and fn_from <= 0:
-                    raise FigureRefusal("functions", "log scale requires 'from' and 'to' > 0")
-                if fn_to is not None and fn_to <= 0:
-                    raise FigureRefusal("functions", "log scale requires 'from' and 'to' > 0")
-            checked_functions.append(CheckedFunction(
-                expr=expr_str, compiled=compiled, label=lbl, style=style, fn_from=fn_from, fn_to=fn_to
-            ))
+def _check_axis_y(spec: dict, budget: _TextBudget) -> CheckedAxisY:
+    if "y" not in spec or spec["y"] is None:
+        return CheckedAxisY()
+    y_data = spec["y"]
+    if not isinstance(y_data, dict):
+        raise FigureRefusal("y", "must be an object")
+    _check_known_keys(y_data, ("min", "max", "label", "log"), "y", "'y'")
+    y_min = _check_optional_finite_limit(y_data.get("min"), "y", "'min' must be a finite number", "limits")
+    y_max = _check_optional_finite_limit(y_data.get("max"), "y", "'max' must be a finite number", "limits")
+    if y_min is not None and y_max is not None and y_min >= y_max:
+        raise FigureRefusal("y", "min must be less than max")
+    raw_y_log = _check_optional_bool(y_data, "log", "y", "'log' must be a boolean")
+    y_log = bool(raw_y_log) if raw_y_log is not None else False
+    if y_log and y_min is not None and y_min <= 0:
+        raise FigureRefusal("y", "log scale requires min > 0")
+    y_label = _check_optional_text(budget, y_data, "label", "y")
+    return CheckedAxisY(min=y_min, max=y_max, label=y_label, log=y_log)
 
-    # Series
-    checked_series: list[CheckedSeries] = []
-    if "series" in spec and spec["series"] is not None:
-        series_list = spec["series"]
-        if not isinstance(series_list, list):
-            raise FigureRefusal("series", "must be a list")
-        if len(series_list) > MAX_SERIES:
-            raise FigureRefusal("series", f"at most {MAX_SERIES} series allowed")
-        total_points = 0
-        for s in series_list:
-            if not isinstance(s, dict):
-                raise FigureRefusal("series", "each series must be an object")
-            for k in s:
-                if k not in ("points", "label", "kind"):
-                    raise FigureRefusal("series", f"unknown field '{k}' in series")
-            if "points" not in s or not isinstance(s["points"], list):
-                raise FigureRefusal("series", "series requires 'points' list")
-            pts = s["points"]
-            if len(pts) == 0:
-                raise FigureRefusal("series", "points list cannot be empty")
-            if len(pts) > MAX_POINTS_PER_SERIES:
-                raise FigureRefusal("series", f"at most {MAX_POINTS_PER_SERIES} points per series allowed")
-            total_points += len(pts)
-            if total_points > MAX_TOTAL_POINTS:
-                raise FigureRefusal("series", f"at most {MAX_TOTAL_POINTS} points in all allowed")
-            checked_pts = []
-            for pt in pts:
-                if not isinstance(pt, (list, tuple)) or len(pt) != 2:
-                    raise FigureRefusal("series", "each point must be [x, y]")
-                px, py = pt[0], pt[1]
-                if type(px) not in (int, float) or not math.isfinite(px):
-                    raise FigureRefusal("series", "all points must be finite numbers")
-                if type(py) not in (int, float) or not math.isfinite(py):
-                    raise FigureRefusal("series", "all points must be finite numbers")
-                if abs(px) > MAX_AXIS_LIMIT or abs(py) > MAX_AXIS_LIMIT:
-                    raise FigureRefusal("series", f"point coordinates must satisfy |value| <= {MAX_AXIS_LIMIT:.0e}")
-                checked_pts.append((float(px), float(py)))
-            lbl = check_text("series", s["label"]) if "label" in s and s["label"] is not None else None
-            kind = s.get("kind", "line")
-            if kind not in ("line", "scatter"):
-                raise FigureRefusal("series", "kind must be 'line' or 'scatter'")
-            checked_series.append(CheckedSeries(points=checked_pts, label=lbl, kind=kind))
 
-    # Shade
-    checked_shade: list[CheckedShade] = []
-    if "shade" in spec and spec["shade"] is not None:
-        shade_list = spec["shade"]
-        if not isinstance(shade_list, list):
-            raise FigureRefusal("shade", "must be a list")
-        if len(shade_list) > MAX_SHADE:
-            raise FigureRefusal("shade", f"at most {MAX_SHADE} shade regions allowed")
-        for sh in shade_list:
-            if not isinstance(sh, dict):
-                raise FigureRefusal("shade", "each shade region must be an object")
-            for k in sh:
-                if k not in ("under", "between", "from", "to", "label"):
-                    raise FigureRefusal("shade", f"unknown field '{k}' in shade")
-            has_under = "under" in sh and sh["under"] is not None
-            has_between = "between" in sh and sh["between"] is not None
-            if (has_under and has_between) or (not has_under and not has_between):
-                raise FigureRefusal("shade", "shade requires exactly one of 'under' or 'between'")
-            if "from" not in sh or "to" not in sh:
-                raise FigureRefusal("shade", "shade requires 'from' and 'to'")
-            s_from = sh["from"]
-            s_to = sh["to"]
-            if type(s_from) not in (int, float) or not math.isfinite(s_from):
-                raise FigureRefusal("shade", "'from' must be a finite number")
-            if type(s_to) not in (int, float) or not math.isfinite(s_to):
-                raise FigureRefusal("shade", "'to' must be a finite number")
-            if abs(s_from) > MAX_AXIS_LIMIT or abs(s_to) > MAX_AXIS_LIMIT:
-                raise FigureRefusal("shade", f"limits must satisfy |value| <= {MAX_AXIS_LIMIT:.0e}")
-            if s_from >= s_to:
-                raise FigureRefusal("shade", "'from' must be less than 'to'")
-            if checked_x and checked_x.log:
-                if s_from <= 0 or s_to <= 0:
-                    raise FigureRefusal("shade", "log scale requires 'from' and 'to' > 0")
-            lbl = check_text("shade", sh["label"]) if "label" in sh and sh["label"] is not None else None
+def _check_function_bounds(fn: dict, checked_x: CheckedAxisX | None) -> tuple[float | None, float | None]:
+    fn_from = _check_optional_finite_limit(fn.get("from"), "functions", "'from' must be a finite number", "'from'")
+    fn_to = _check_optional_finite_limit(fn.get("to"), "functions", "'to' must be a finite number", "'to'")
+    eff_from = checked_x.min if (fn_from is None and checked_x is not None) else fn_from
+    eff_to = checked_x.max if (fn_to is None and checked_x is not None) else fn_to
+    if eff_from is not None and eff_to is not None and eff_from >= eff_to:
+        raise FigureRefusal("functions", "'from' must be less than 'to'")
+    if checked_x and checked_x.log:
+        if fn_from is not None and fn_from <= 0:
+            raise FigureRefusal("functions", "log scale requires 'from' and 'to' > 0")
+        if fn_to is not None and fn_to <= 0:
+            raise FigureRefusal("functions", "log scale requires 'from' and 'to' > 0")
+    return fn_from, fn_to
 
-            under_compiled = None
-            between_compiled = None
-            if has_under:
-                u_expr = sh["under"]
-                if not isinstance(u_expr, str):
-                    raise FigureRefusal("shade", "'under' must be an expression string")
-                under_compiled = (u_expr, compile_expression(u_expr))
-            else:
-                b_exprs = sh["between"]
-                if not isinstance(b_exprs, (list, tuple)) or len(b_exprs) != 2:
-                    raise FigureRefusal("shade", "'between' must be a list of two expression strings")
-                e1, e2 = b_exprs[0], b_exprs[1]
-                if not isinstance(e1, str) or not isinstance(e2, str):
-                    raise FigureRefusal("shade", "'between' expressions must be strings")
-                between_compiled = ((e1, compile_expression(e1)), (e2, compile_expression(e2)))
 
-            checked_shade.append(CheckedShade(
-                under=under_compiled, between=between_compiled,
-                from_x=float(s_from), to_x=float(s_to), label=lbl
-            ))
+def _check_function_item(fn: Any, checked_x: CheckedAxisX | None, budget: _TextBudget) -> CheckedFunction:
+    if not isinstance(fn, dict):
+        raise FigureRefusal("functions", "each function must be an object")
+    _check_known_keys(fn, ("expr", "label", "style", "from", "to"), "functions", "function")
+    if "expr" not in fn or not isinstance(fn["expr"], str):
+        raise FigureRefusal("functions", "function requires 'expr' string")
+    expr_str = fn["expr"]
+    compiled = compile_expression(expr_str)
+    lbl = _check_optional_text(budget, fn, "label", "functions")
+    style = fn.get("style", "solid")
+    if style not in ("solid", "dashed", "dotted"):
+        raise FigureRefusal("functions", "style must be one of: solid, dashed, dotted")
+    fn_from, fn_to = _check_function_bounds(fn, checked_x)
+    return CheckedFunction(expr=expr_str, compiled=compiled, label=lbl, style=style, fn_from=fn_from, fn_to=fn_to)
 
-    # Points
-    checked_points: list[CheckedPoint] = []
-    if "points" in spec and spec["points"] is not None:
-        pts_list = spec["points"]
-        if not isinstance(pts_list, list):
-            raise FigureRefusal("points", "must be a list")
-        if len(pts_list) > MAX_MARKED_POINTS:
-            raise FigureRefusal("points", f"at most {MAX_MARKED_POINTS} points allowed")
-        for p in pts_list:
-            if not isinstance(p, dict):
-                raise FigureRefusal("points", "each point must be an object")
-            for k in p:
-                if k not in ("x", "y", "label"):
-                    raise FigureRefusal("points", f"unknown field '{k}' in point")
-            if "x" not in p or "y" not in p:
-                raise FigureRefusal("points", "point requires 'x' and 'y'")
-            px, py = p["x"], p["y"]
-            if type(px) not in (int, float) or not math.isfinite(px):
-                raise FigureRefusal("points", "'x' must be a finite number")
-            if type(py) not in (int, float) or not math.isfinite(py):
-                raise FigureRefusal("points", "'y' must be a finite number")
-            if abs(px) > MAX_AXIS_LIMIT or abs(py) > MAX_AXIS_LIMIT:
-                raise FigureRefusal("points", f"coordinates must satisfy |value| <= {MAX_AXIS_LIMIT:.0e}")
-            lbl = check_text("points", p["label"]) if "label" in p and p["label"] is not None else None
-            checked_points.append(CheckedPoint(x=float(px), y=float(py), label=lbl))
 
-    # Annotations
-    checked_annotations: list[CheckedAnnotation] = []
-    if "annotations" in spec and spec["annotations"] is not None:
-        ann_list = spec["annotations"]
-        if not isinstance(ann_list, list):
-            raise FigureRefusal("annotations", "must be a list")
-        if len(ann_list) > MAX_ANNOTATIONS:
-            raise FigureRefusal("annotations", f"at most {MAX_ANNOTATIONS} annotations allowed")
-        for a in ann_list:
-            if not isinstance(a, dict):
-                raise FigureRefusal("annotations", "each annotation must be an object")
-            for k in a:
-                if k not in ("x", "y", "text"):
-                    raise FigureRefusal("annotations", f"unknown field '{k}' in annotation")
-            if "x" not in a or "y" not in a or "text" not in a:
-                raise FigureRefusal("annotations", "annotation requires 'x', 'y', and 'text'")
-            ax, ay = a["x"], a["y"]
-            if type(ax) not in (int, float) or not math.isfinite(ax):
-                raise FigureRefusal("annotations", "'x' must be a finite number")
-            if type(ay) not in (int, float) or not math.isfinite(ay):
-                raise FigureRefusal("annotations", "'y' must be a finite number")
-            if abs(ax) > MAX_AXIS_LIMIT or abs(ay) > MAX_AXIS_LIMIT:
-                raise FigureRefusal("annotations", f"coordinates must satisfy |value| <= {MAX_AXIS_LIMIT:.0e}")
-            txt = check_text("annotations", a["text"])
-            checked_annotations.append(CheckedAnnotation(x=float(ax), y=float(ay), text=txt))
+def _check_functions(spec: dict, checked_x: CheckedAxisX | None, budget: _TextBudget) -> list[CheckedFunction]:
+    if "functions" not in spec or spec["functions"] is None:
+        return []
+    fns = _require_list_section(spec["functions"], "functions", MAX_FUNCTIONS, f"at most {MAX_FUNCTIONS} functions allowed")
+    return [_check_function_item(fn, checked_x, budget) for fn in fns]
 
-    # Figure must have at least one visual element
+
+def _check_series_points(pts: list) -> list[tuple[float, float]]:
+    checked_pts = []
+    for pt in pts:
+        if not isinstance(pt, (list, tuple)) or len(pt) != 2:
+            raise FigureRefusal("series", "each point must be [x, y]")
+        px = _require_finite(pt[0], "series", "all points must be finite numbers")
+        py = _require_finite(pt[1], "series", "all points must be finite numbers")
+        _check_limit(px, "series", "point coordinates")
+        _check_limit(py, "series", "point coordinates")
+        checked_pts.append((px, py))
+    return checked_pts
+
+
+def _check_series_item(s: Any, total_points: int, budget: _TextBudget) -> tuple[CheckedSeries, int]:
+    if not isinstance(s, dict):
+        raise FigureRefusal("series", "each series must be an object")
+    _check_known_keys(s, ("points", "label", "kind"), "series", "series")
+    if "points" not in s or not isinstance(s["points"], list):
+        raise FigureRefusal("series", "series requires 'points' list")
+    pts = s["points"]
+    if len(pts) == 0:
+        raise FigureRefusal("series", "points list cannot be empty")
+    if len(pts) > MAX_POINTS_PER_SERIES:
+        raise FigureRefusal("series", f"at most {MAX_POINTS_PER_SERIES} points per series allowed")
+    total_points += len(pts)
+    if total_points > MAX_TOTAL_POINTS:
+        raise FigureRefusal("series", f"at most {MAX_TOTAL_POINTS} points in all allowed")
+    checked_pts = _check_series_points(pts)
+    lbl = _check_optional_text(budget, s, "label", "series")
+    kind = s.get("kind", "line")
+    if kind not in ("line", "scatter"):
+        raise FigureRefusal("series", "kind must be 'line' or 'scatter'")
+    return CheckedSeries(points=checked_pts, label=lbl, kind=kind), total_points
+
+
+def _check_series(spec: dict, budget: _TextBudget) -> list[CheckedSeries]:
+    if "series" not in spec or spec["series"] is None:
+        return []
+    series_list = _require_list_section(spec["series"], "series", MAX_SERIES, f"at most {MAX_SERIES} series allowed")
+    checked: list[CheckedSeries] = []
+    total_points = 0
+    for s in series_list:
+        item, total_points = _check_series_item(s, total_points, budget)
+        checked.append(item)
+    return checked
+
+
+def _check_shade_expressions(
+    sh: dict, has_under: bool
+) -> tuple[tuple[str, Compiled] | None, tuple[tuple[str, Compiled], tuple[str, Compiled]] | None]:
+    if has_under:
+        u_expr = sh["under"]
+        if not isinstance(u_expr, str):
+            raise FigureRefusal("shade", "'under' must be an expression string")
+        return (u_expr, compile_expression(u_expr)), None
+    b_exprs = sh["between"]
+    if not isinstance(b_exprs, (list, tuple)) or len(b_exprs) != 2:
+        raise FigureRefusal("shade", "'between' must be a list of two expression strings")
+    e1, e2 = b_exprs[0], b_exprs[1]
+    if not isinstance(e1, str) or not isinstance(e2, str):
+        raise FigureRefusal("shade", "'between' expressions must be strings")
+    return None, ((e1, compile_expression(e1)), (e2, compile_expression(e2)))
+
+
+def _check_shade_item(sh: Any, checked_x: CheckedAxisX | None, budget: _TextBudget) -> CheckedShade:
+    if not isinstance(sh, dict):
+        raise FigureRefusal("shade", "each shade region must be an object")
+    _check_known_keys(sh, ("under", "between", "from", "to", "label"), "shade", "shade")
+    has_under = "under" in sh and sh["under"] is not None
+    has_between = "between" in sh and sh["between"] is not None
+    if has_under == has_between:
+        raise FigureRefusal("shade", "shade requires exactly one of 'under' or 'between'")
+    if "from" not in sh or "to" not in sh:
+        raise FigureRefusal("shade", "shade requires 'from' and 'to'")
+    s_from = _require_finite(sh["from"], "shade", "'from' must be a finite number")
+    s_to = _require_finite(sh["to"], "shade", "'to' must be a finite number")
+    _check_limit(s_from, "shade", "limits")
+    _check_limit(s_to, "shade", "limits")
+    if s_from >= s_to:
+        raise FigureRefusal("shade", "'from' must be less than 'to'")
+    if checked_x and checked_x.log and (s_from <= 0 or s_to <= 0):
+        raise FigureRefusal("shade", "log scale requires 'from' and 'to' > 0")
+    lbl = _check_optional_text(budget, sh, "label", "shade")
+    under_compiled, between_compiled = _check_shade_expressions(sh, has_under)
+    return CheckedShade(under=under_compiled, between=between_compiled, from_x=s_from, to_x=s_to, label=lbl)
+
+
+def _check_shade(spec: dict, checked_x: CheckedAxisX | None, budget: _TextBudget) -> list[CheckedShade]:
+    if "shade" not in spec or spec["shade"] is None:
+        return []
+    shade_list = _require_list_section(spec["shade"], "shade", MAX_SHADE, f"at most {MAX_SHADE} shade regions allowed")
+    return [_check_shade_item(sh, checked_x, budget) for sh in shade_list]
+
+
+def _check_points(spec: dict, budget: _TextBudget) -> list[CheckedPoint]:
+    if "points" not in spec or spec["points"] is None:
+        return []
+    pts_list = _require_list_section(spec["points"], "points", MAX_MARKED_POINTS, f"at most {MAX_MARKED_POINTS} points allowed")
+    checked: list[CheckedPoint] = []
+    for p in pts_list:
+        if not isinstance(p, dict):
+            raise FigureRefusal("points", "each point must be an object")
+        _check_known_keys(p, ("x", "y", "label"), "points", "point")
+        if "x" not in p or "y" not in p:
+            raise FigureRefusal("points", "point requires 'x' and 'y'")
+        px = _require_finite(p["x"], "points", "'x' must be a finite number")
+        py = _require_finite(p["y"], "points", "'y' must be a finite number")
+        _check_limit(px, "points", "coordinates")
+        _check_limit(py, "points", "coordinates")
+        lbl = _check_optional_text(budget, p, "label", "points")
+        checked.append(CheckedPoint(x=px, y=py, label=lbl))
+    return checked
+
+
+def _check_annotations(spec: dict, budget: _TextBudget) -> list[CheckedAnnotation]:
+    if "annotations" not in spec or spec["annotations"] is None:
+        return []
+    ann_list = _require_list_section(spec["annotations"], "annotations", MAX_ANNOTATIONS, f"at most {MAX_ANNOTATIONS} annotations allowed")
+    checked: list[CheckedAnnotation] = []
+    for a in ann_list:
+        if not isinstance(a, dict):
+            raise FigureRefusal("annotations", "each annotation must be an object")
+        _check_known_keys(a, ("x", "y", "text"), "annotations", "annotation")
+        if "x" not in a or "y" not in a or "text" not in a:
+            raise FigureRefusal("annotations", "annotation requires 'x', 'y', and 'text'")
+        ax = _require_finite(a["x"], "annotations", "'x' must be a finite number")
+        ay = _require_finite(a["y"], "annotations", "'y' must be a finite number")
+        _check_limit(ax, "annotations", "coordinates")
+        _check_limit(ay, "annotations", "coordinates")
+        txt = budget.check("annotations", a["text"])
+        checked.append(CheckedAnnotation(x=ax, y=ay, text=txt))
+    return checked
+
+
+def check_spec(spec: dict) -> CheckedSpec:
+    """Validates a figure spec dictionary according to Decision 1.
+
+    Raises `FigureRefusal(field, reason)` on the first problem.
+    """
+    if not isinstance(spec, dict):
+        raise FigureRefusal("spec", "spec must be an object")
+    try:
+        spec_json = json.dumps(spec)
+    except (TypeError, ValueError) as e:
+        raise FigureRefusal("spec", f"spec must be JSON serializable: {e}") from None
+    if len(spec_json) > MAX_SPEC_CHARS:
+        raise FigureRefusal("spec", f"spec exceeds maximum length of {MAX_SPEC_CHARS} characters")
+    for k in spec:
+        if k not in _ALLOWED_TOP_KEYS:
+            raise FigureRefusal(k, f"unknown field '{k}'")
+
+    budget = _TextBudget()
+    checked_title = _check_optional_text(budget, spec, "title", "title")
+    checked_legend = _check_optional_bool(spec, "legend", "legend", "must be a boolean")
+    raw_grid = _check_optional_bool(spec, "grid", "grid", "must be a boolean")
+    checked_grid = True if raw_grid is None else raw_grid
+    checked_bars = _check_bars(spec, budget)
+    checked_x = _check_axis_x(spec, checked_bars is not None, budget)
+    checked_y = _check_axis_y(spec, budget)
+    checked_functions = _check_functions(spec, checked_x, budget)
+    checked_series = _check_series(spec, budget)
+    checked_shade = _check_shade(spec, checked_x, budget)
+    checked_points = _check_points(spec, budget)
+    checked_annotations = _check_annotations(spec, budget)
+
     if not (checked_functions or checked_series or checked_bars or checked_shade or checked_points or checked_annotations):
         raise FigureRefusal("spec", "figure must contain at least one of functions, series, bars, shade, points, or annotations")
 

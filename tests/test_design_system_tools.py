@@ -465,20 +465,31 @@ def test_build_components_qml_file_unit_gets_root_raw_value(tmp_path):
 def test_check_components_defaults_to_newest_ui_record(tmp_path):
     _, sources = _make_ds_fixture(tmp_path)
     read_source, _ = _readers(sources)
-    build_components.build(f"docs/audits/{AUDIT_ID}", "2026-11-16", root=tmp_path, read_source=read_source)
-
+    core_src = (tmp_path / f"docs/audits/{AUDIT_ID}/core.md").read_text(encoding="utf-8")
     lens_src = (tmp_path / f"docs/audits/{AUDIT_ID}/lens-ui.md").read_text(encoding="utf-8")
-    _write(
-        tmp_path / f"docs/audits/2026-11-14-{COMMIT}/lens-ui.md",
-        lens_src.replace(AUDIT_ID, f"2026-11-14-{COMMIT}"),
-    )
-    _write(
-        tmp_path / f"docs/audits/2026-11-18-{COMMIT}/lens-ui.md",
-        lens_src.replace(AUDIT_ID, f"2026-11-18-{COMMIT}"),
-    )
+    for date in ("2026-11-14", "2026-11-18"):
+        rec = tmp_path / f"docs/audits/{date}-{COMMIT}"
+        _write(rec / "core.md", core_src.replace(AUDIT_ID, f"{date}-{COMMIT}"))
+        _write(rec / "lens-ui.md", lens_src.replace(AUDIT_ID, f"{date}-{COMMIT}"))
+    build_components.build(f"docs/audits/2026-11-18-{COMMIT}", "2026-11-18", root=tmp_path, read_source=read_source)
 
-    probs = check_components.check(root=tmp_path, read_source=read_source)
-    assert any("differ from the record" in p for p in probs)
+    assert check_components.check(root=tmp_path, read_source=read_source) == []
+
+
+def test_check_components_falls_back_to_data_record(tmp_path):
+    _, sources = _make_ds_fixture(tmp_path)
+    read_source, _ = _readers(sources)
+    fallback_rec = tmp_path / "custom_audit"
+    core_src = (tmp_path / f"docs/audits/{AUDIT_ID}/core.md").read_text(encoding="utf-8")
+    lens_src = (tmp_path / f"docs/audits/{AUDIT_ID}/lens-ui.md").read_text(encoding="utf-8")
+    _write(fallback_rec / "core.md", core_src)
+    _write(fallback_rec / "lens-ui.md", lens_src)
+    (tmp_path / f"docs/audits/{AUDIT_ID}/lens-ui.md").unlink()
+
+    build_components.build("custom_audit", "2026-11-16", root=tmp_path, read_source=read_source)
+    data = json.loads((tmp_path / "docs/components.json").read_text(encoding="utf-8"))
+    assert data["record"].rstrip("/") == "custom_audit"
+    assert check_components.check(root=tmp_path, read_source=read_source) == []
 
 
 # --- build_theme ---

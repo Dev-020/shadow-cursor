@@ -167,7 +167,7 @@ def _wait_starts(counter_file, expected, timeout=5.0):
         time.sleep(0.02)
 
 
-class _CmdAgySession(AgySession):
+class _CmdSessionMixin:
     def __init__(self, signals, config, cmd):
         super().__init__(signals, config)
         self._cmd = cmd
@@ -176,29 +176,19 @@ class _CmdAgySession(AgySession):
         return list(self._cmd)
 
 
-class _CmdClaudeSession(ClaudeSession):
-    def __init__(self, signals, config, cmd):
-        super().__init__(signals, config)
-        self._cmd = cmd
-
-    def _command(self):
-        return list(self._cmd)
+class _CmdAgySession(_CmdSessionMixin, AgySession):
+    pass
 
 
-class _CmdPiSession(PiSession):
-    def __init__(self, signals, config, cmd):
-        super().__init__(signals, config)
-        self._cmd = cmd
-
-    def _command(self):
-        return list(self._cmd)
+class _CmdClaudeSession(_CmdSessionMixin, ClaudeSession):
+    pass
 
 
-class _CmdHermesSession(HermesSession):
-    def __init__(self, signals, config, cmd):
-        super().__init__(signals, config)
-        self._cmd = cmd
+class _CmdPiSession(_CmdSessionMixin, PiSession):
+    pass
 
+
+class _CmdHermesSession(_CmdSessionMixin, HermesSession):
     def _cli_prefix(self):
         return list(self._cmd)
 
@@ -226,11 +216,39 @@ def _make_config(tmp_path):
     )
 
 
-def test_agy_exit_before_ready_with_result_error_stops_after_two_starts(tmp_path):
-    cmd, mode_file, counter_file = _setup_fake(tmp_path, "agy_result_error")
+def _make_session(session_cls, tmp_path, cmd):
     signals = EngineSignals()
     rec = Recorder(signals)
-    session = _CmdAgySession(signals, _make_config(tmp_path), cmd)
+    return session_cls(signals, _make_config(tmp_path), cmd), rec
+
+
+def _make_pooled_claude(tmp_path, script_name, source):
+    from src.cli_session import EnginePool
+
+    script = tmp_path / script_name
+    counter_file = tmp_path / "starts.txt"
+    script.write_text(textwrap.dedent(source), encoding="utf-8")
+    cfg = _make_config(tmp_path)
+    pool = EnginePool(cfg)
+    rec = Recorder(pool.signals)
+    session = _CmdClaudeSession(pool.signals, cfg, [PYTHON, str(script), str(counter_file)])
+    pool.engines["claude"] = session
+    return pool, session, rec, counter_file
+
+
+def _wait_for_start_failure(session, expected, timeout=5.0):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        with session.lock:
+            if session._start_failures == expected and session.proc is None:
+                break
+        time.sleep(0.01)
+    assert session._start_failures == expected and session.proc is None
+
+
+def test_agy_exit_before_ready_with_result_error_stops_after_two_starts(tmp_path):
+    cmd, mode_file, counter_file = _setup_fake(tmp_path, "agy_result_error")
+    session, rec = _make_session(_CmdAgySession, tmp_path, cmd)
     try:
         p1 = TurnContext(prompt="first")
         p2 = TurnContext(prompt="second")
@@ -254,9 +272,7 @@ def test_agy_exit_before_ready_with_result_error_stops_after_two_starts(tmp_path
 
 def test_agy_exit_before_ready_with_only_stderr_surfaces_clipped_stderr(tmp_path):
     cmd, mode_file, counter_file = _setup_fake(tmp_path, "agy_stderr_only")
-    signals = EngineSignals()
-    rec = Recorder(signals)
-    session = _CmdAgySession(signals, _make_config(tmp_path), cmd)
+    session, rec = _make_session(_CmdAgySession, tmp_path, cmd)
     try:
         p1 = TurnContext(prompt="first")
         session.submit(p1)
@@ -278,9 +294,7 @@ def test_agy_exit_before_ready_with_only_stderr_surfaces_clipped_stderr(tmp_path
 
 def test_agy_result_status_only_falls_back_to_stderr(tmp_path):
     cmd, mode_file, counter_file = _setup_fake(tmp_path, "agy_result_status_only_with_stderr")
-    signals = EngineSignals()
-    rec = Recorder(signals)
-    session = _CmdAgySession(signals, _make_config(tmp_path), cmd)
+    session, rec = _make_session(_CmdAgySession, tmp_path, cmd)
     try:
         p1 = TurnContext(prompt="first")
         session.submit(p1)
@@ -294,9 +308,7 @@ def test_agy_result_status_only_falls_back_to_stderr(tmp_path):
 
 def test_agy_exit_before_ready_without_message_uses_exit_code(tmp_path):
     cmd, mode_file, counter_file = _setup_fake(tmp_path, "agy_bare_exit")
-    signals = EngineSignals()
-    rec = Recorder(signals)
-    session = _CmdAgySession(signals, _make_config(tmp_path), cmd)
+    session, rec = _make_session(_CmdAgySession, tmp_path, cmd)
     try:
         p1 = TurnContext(prompt="first")
         session.submit(p1)
@@ -314,9 +326,7 @@ def test_agy_exit_before_ready_without_message_uses_exit_code(tmp_path):
 
 def test_next_prompt_succeeds_after_fake_is_fixed(tmp_path):
     cmd, mode_file, counter_file = _setup_fake(tmp_path, "agy_result_error")
-    signals = EngineSignals()
-    rec = Recorder(signals)
-    session = _CmdAgySession(signals, _make_config(tmp_path), cmd)
+    session, rec = _make_session(_CmdAgySession, tmp_path, cmd)
     try:
         p1 = TurnContext(prompt="first")
         session.submit(p1)
@@ -335,9 +345,7 @@ def test_next_prompt_succeeds_after_fake_is_fixed(tmp_path):
 
 def test_failed_warmup_does_not_loop_and_next_prompt_shows_reason(tmp_path):
     cmd, mode_file, counter_file = _setup_fake(tmp_path, "agy_result_error")
-    signals = EngineSignals()
-    rec = Recorder(signals)
-    session = _CmdAgySession(signals, _make_config(tmp_path), cmd)
+    session, rec = _make_session(_CmdAgySession, tmp_path, cmd)
     try:
         session.start()
         _wait_starts(counter_file, 1)
@@ -360,9 +368,7 @@ def test_failed_warmup_does_not_loop_and_next_prompt_shows_reason(tmp_path):
 
 def test_cancel_during_retry_stops_it(tmp_path):
     cmd, mode_file, counter_file = _setup_fake(tmp_path, "agy_slow_fail")
-    signals = EngineSignals()
-    rec = Recorder(signals)
-    session = _CmdAgySession(signals, _make_config(tmp_path), cmd)
+    session, rec = _make_session(_CmdAgySession, tmp_path, cmd)
     try:
         p1 = TurnContext(prompt="waiting")
         session.submit(p1)
@@ -382,9 +388,7 @@ def test_cancel_during_retry_stops_it(tmp_path):
 
 def test_death_after_ready_still_restarts_as_before(tmp_path):
     cmd, mode_file, counter_file = _setup_fake(tmp_path, "agy_ok")
-    signals = EngineSignals()
-    rec = Recorder(signals)
-    session = _CmdAgySession(signals, _make_config(tmp_path), cmd)
+    session, rec = _make_session(_CmdAgySession, tmp_path, cmd)
     try:
         p1 = TurnContext(prompt="die_after_ready")
         p2 = TurnContext(prompt="after crash")
@@ -404,9 +408,7 @@ def test_death_after_ready_still_restarts_as_before(tmp_path):
 
 def test_successful_start_resets_failure_count(tmp_path):
     cmd, mode_file, counter_file = _setup_fake(tmp_path, "agy_result_error")
-    signals = EngineSignals()
-    rec = Recorder(signals)
-    session = _CmdAgySession(signals, _make_config(tmp_path), cmd)
+    session, rec = _make_session(_CmdAgySession, tmp_path, cmd)
     try:
         # Warm-up fails once (start #1)
         session.start()
@@ -436,9 +438,7 @@ def test_successful_start_resets_failure_count(tmp_path):
 
 def test_claude_stderr_exit_before_init_is_bounded_and_shows_stderr(tmp_path):
     cmd, mode_file, counter_file = _setup_fake(tmp_path, "claude_stderr_exit")
-    signals = EngineSignals()
-    rec = Recorder(signals)
-    session = _CmdClaudeSession(signals, _make_config(tmp_path), cmd)
+    session, rec = _make_session(_CmdClaudeSession, tmp_path, cmd)
     try:
         p1 = TurnContext(prompt="first")
         p2 = TurnContext(prompt="second")
@@ -464,9 +464,7 @@ def test_claude_stderr_exit_before_init_is_bounded_and_shows_stderr(tmp_path):
 
 def test_claude_result_error_before_init_is_bounded(tmp_path):
     cmd, mode_file, counter_file = _setup_fake(tmp_path, "claude_result_error_before_init")
-    signals = EngineSignals()
-    rec = Recorder(signals)
-    session = _CmdClaudeSession(signals, _make_config(tmp_path), cmd)
+    session, rec = _make_session(_CmdClaudeSession, tmp_path, cmd)
     try:
         p1 = TurnContext(prompt="first")
         p2 = TurnContext(prompt="second")
@@ -486,9 +484,7 @@ def test_claude_result_error_before_init_is_bounded(tmp_path):
 
 def test_pi_stderr_exit_before_ready_is_bounded_and_shows_stderr(tmp_path):
     cmd, mode_file, counter_file = _setup_fake(tmp_path, "pi_stderr_exit")
-    signals = EngineSignals()
-    rec = Recorder(signals)
-    session = _CmdPiSession(signals, _make_config(tmp_path), cmd)
+    session, rec = _make_session(_CmdPiSession, tmp_path, cmd)
     try:
         p1 = TurnContext(prompt="first")
         session.submit(p1)
@@ -510,9 +506,7 @@ def test_pi_stderr_exit_before_ready_is_bounded_and_shows_stderr(tmp_path):
 
 def test_hermes_stderr_exit_surfaces_cli_message(tmp_path):
     cmd, mode_file, counter_file = _setup_fake(tmp_path, "hermes_stderr_exit")
-    signals = EngineSignals()
-    rec = Recorder(signals)
-    session = _CmdHermesSession(signals, _make_config(tmp_path), cmd)
+    session, rec = _make_session(_CmdHermesSession, tmp_path, cmd)
     try:
         p1 = TurnContext(prompt="first")
         session.submit(p1)
@@ -526,9 +520,7 @@ def test_hermes_stderr_exit_surfaces_cli_message(tmp_path):
 
 def test_auto_restart_false_unchanged_on_exit_before_ready(tmp_path):
     cmd, mode_file, counter_file = _setup_fake(tmp_path, "agy_result_error")
-    signals = EngineSignals()
-    rec = Recorder(signals)
-    session = _NoRestartCmdAgySession(signals, _make_config(tmp_path), cmd)
+    session, rec = _make_session(_NoRestartCmdAgySession, tmp_path, cmd)
     try:
         p1 = TurnContext(prompt="first")
         session.submit(p1)
@@ -563,21 +555,13 @@ def test_submit_during_on_exit_wait_respects_start_cap(tmp_path):
         sys.exit(1)
     """), encoding="utf-8")
 
-    signals = EngineSignals()
-    rec = Recorder(signals)
-    session = _CmdAgySession(signals, _make_config(tmp_path), [PYTHON, str(script), str(counter_file)])
+    session, rec = _make_session(_CmdAgySession, tmp_path, [PYTHON, str(script), str(counter_file)])
     try:
         p1 = TurnContext(prompt="p1")
         p2 = TurnContext(prompt="p2")
         session.submit(p1)
 
-        deadline = time.time() + 5.0
-        while time.time() < deadline:
-            with session.lock:
-                if session._start_failures == 2 and session.proc is None:
-                    break
-            time.sleep(0.01)
-        assert session._start_failures == 2 and session.proc is None
+        _wait_for_start_failure(session, 2)
 
         session.submit(p2)
         rec.wait_for("error", 2, timeout=5.0)
@@ -593,11 +577,7 @@ def test_submit_during_on_exit_wait_respects_start_cap(tmp_path):
 
 def test_cancel_during_on_exit_wait_ready_on_spawn_cancels_turn(tmp_path):
     """H2: on ready_on_spawn engines, is_busy() stays True and cancel_all() cancels the turn during _on_exit wait."""
-    from src.cli_session import EnginePool
-
-    script = tmp_path / "fake_claude_wait.py"
-    counter_file = tmp_path / "starts.txt"
-    script.write_text(textwrap.dedent("""\
+    pool, session, rec, counter_file = _make_pooled_claude(tmp_path, "fake_claude_wait.py", """\
         import os, sys, time
         counter = sys.argv[1]
         with open(counter, "a", encoding="utf-8") as cf:
@@ -608,24 +588,12 @@ def test_cancel_during_on_exit_wait_ready_on_spawn_cancels_turn(tmp_path):
         sys.stderr.flush()
         time.sleep(0.5)
         sys.exit(3)
-    """), encoding="utf-8")
-
-    cfg = _make_config(tmp_path)
-    pool = EnginePool(cfg)
-    rec = Recorder(pool.signals)
-    session = _CmdClaudeSession(pool.signals, cfg, [PYTHON, str(script), str(counter_file)])
-    pool.engines["claude"] = session
+    """)
     try:
         p1 = TurnContext(prompt="p1-only")
         session.submit(p1)
 
-        deadline = time.time() + 5.0
-        while time.time() < deadline:
-            with session.lock:
-                if session._start_failures == 1 and session.proc is None:
-                    break
-            time.sleep(0.01)
-        assert session._start_failures == 1 and session.proc is None
+        _wait_for_start_failure(session, 1)
 
         assert session.is_busy() is True
         assert pool.any_busy() is True
@@ -792,11 +760,7 @@ def test_claude_subtype_only_result_surfaces_stderr_and_resets_failures(tmp_path
 
 def test_double_cancel_during_on_exit_wait_does_not_drop_p2(tmp_path):
     """R1 (recheck_2): double cancel during _on_exit(proc1)'s wait must not spawn proc2 or drop p2."""
-    from src.cli_session import EnginePool
-
-    script = tmp_path / "fake_claude_staggered.py"
-    counter_file = tmp_path / "starts.txt"
-    script.write_text(textwrap.dedent("""\
+    pool, session, rec, counter_file = _make_pooled_claude(tmp_path, "fake_claude_staggered.py", """\
         import os, sys, time
         counter = sys.argv[1]
         with open(counter, "a", encoding="utf-8") as cf:
@@ -813,25 +777,13 @@ def test_double_cancel_during_on_exit_wait_does_not_drop_p2(tmp_path):
         # proc1 waits 0.45s; proc2 waits 0.8s so an unguarded proc1 wakes up during proc2's wait.
         time.sleep(0.45 if n == 1 else (0.8 if n == 2 else 0.1))
         sys.exit(3)
-    """), encoding="utf-8")
-
-    cfg = _make_config(tmp_path)
-    pool = EnginePool(cfg)
-    rec = Recorder(pool.signals)
-    session = _CmdClaudeSession(pool.signals, cfg, [PYTHON, str(script), str(counter_file)])
-    pool.engines["claude"] = session
+    """)
     try:
         p1 = TurnContext(prompt="p1")
         p2 = TurnContext(prompt="p2")
         session.submit(p1)
 
-        deadline = time.time() + 5.0
-        while time.time() < deadline:
-            with session.lock:
-                if session._start_failures == 1 and session.proc is None:
-                    break
-            time.sleep(0.01)
-        assert session._start_failures == 1 and session.proc is None
+        _wait_for_start_failure(session, 1)
 
         pool.cancel_all()
         session.cancel_all()
@@ -854,11 +806,7 @@ def test_double_cancel_during_on_exit_wait_does_not_drop_p2(tmp_path):
 
 def test_engine_switch_during_on_exit_wait_keeps_p1_and_caps_starts(tmp_path):
     """R1 (recheck_3): switching engine away and back during _on_exit(proc1)'s wait must not spawn proc2/proc3 or drop p1."""
-    from src.cli_session import EnginePool
-
-    script = tmp_path / "fake_claude_switch.py"
-    counter_file = tmp_path / "starts.txt"
-    script.write_text(textwrap.dedent("""\
+    pool, session, rec, counter_file = _make_pooled_claude(tmp_path, "fake_claude_switch.py", """\
         import os, sys, time
         counter = sys.argv[1]
         with open(counter, "a", encoding="utf-8") as cf:
@@ -873,7 +821,7 @@ def test_engine_switch_during_on_exit_wait_keeps_p1_and_caps_starts(tmp_path):
         sys.stderr.flush()
         time.sleep(0.45 if n == 1 else 0.7)
         sys.exit(3)
-    """), encoding="utf-8")
+    """)
 
     # Stub agy so set_active_engine does not launch a real agy binary (test isolation).
     class _NoopAgy:
@@ -889,24 +837,13 @@ def test_engine_switch_during_on_exit_wait_keeps_p1_and_caps_starts(tmp_path):
         def is_busy(self):
             return False
 
-    cfg = _make_config(tmp_path)
-    pool = EnginePool(cfg)
-    rec = Recorder(pool.signals)
-    session = _CmdClaudeSession(pool.signals, cfg, [PYTHON, str(script), str(counter_file)])
-    pool.engines["claude"] = session
     pool.engines["agy"] = _NoopAgy()
     try:
         p1 = TurnContext(prompt="p1")
         p2 = TurnContext(prompt="p2")
         session.submit(p1)
 
-        deadline = time.time() + 5.0
-        while time.time() < deadline:
-            with session.lock:
-                if session._start_failures == 1 and session.proc is None:
-                    break
-            time.sleep(0.01)
-        assert session._start_failures == 1 and session.proc is None
+        _wait_for_start_failure(session, 1)
 
         pool.set_active_engine("agy")
         pool.set_active_engine("claude")

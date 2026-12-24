@@ -59,9 +59,12 @@ def test_split_segments_display_formula():
     assert "".join(s.original_text for s in segs) == text
 
 
-def test_split_segments_currency_stays_text():
+@pytest.mark.parametrize("text", [
     # $5 and $10 does not match math span (digit follows second $)
-    text = "It costs $5 and $10 for two items."
+    pytest.param("It costs $5 and $10 for two items.", id="currency"),
+    pytest.param("An unbalanced $dollar sign here with no pair", id="unbalanced_dollars"),
+])
+def test_split_segments_plain_text_stays_one_segment(text):
     segs = split_segments(text)
     assert len(segs) == 1
     assert isinstance(segs[0], TextSegment)
@@ -110,15 +113,6 @@ def test_split_segments_more_than_max_formulas():
     assert len(math_segs) == 2
     assert math_segs[0].source == "f_1"
     assert math_segs[1].source == "f_2"
-    assert "".join(s.original_text for s in segs) == text
-
-
-def test_split_segments_unbalanced_dollars():
-    text = "An unbalanced $dollar sign here with no pair"
-    segs = split_segments(text)
-    assert len(segs) == 1
-    assert isinstance(segs[0], TextSegment)
-    assert segs[0].text == text
     assert "".join(s.original_text for s in segs) == text
 
 

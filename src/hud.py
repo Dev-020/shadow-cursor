@@ -39,8 +39,10 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Iterable, Optional
 
+import win32api
+import win32con
 import win32gui
-from src.focus_tracker import get_focus_tracker, restore_target
+from src.focus_tracker import get_focus_tracker, give_focus_back
 from PyQt6.QtCore import (
     QEvent,
     QObject,
@@ -70,12 +72,8 @@ from PyQt6.QtGui import (
     QPen,
     QPixmap,
     QResizeEvent,
-    QTextCursor,
-    QTextLayout,
-    QTextOption,
 )
 from PyQt6.QtWidgets import (
-    QApplication,
     QPlainTextEdit,
     QFileDialog,
     QFrame,
@@ -92,6 +90,7 @@ from PyQt6.QtWidgets import (
 from src.chat_widget import MathTextView, markdown_document
 from src.cli_session import TurnContext
 from src.config import ENGINE_CONFIG, HUD_CONFIG, MIDDLEMAN_CONFIG, HudConfig, MiddlemanConfig
+from src.transcript import log_once
 from src.theme import (
     BORDER_WIDTH_FOCUS,
     BORDER_WIDTH_HAIRLINE,
@@ -162,6 +161,11 @@ from src.hud_presence import (
     save_hud_state,
 )
 from src.overlay_geometry import hud_rect
+from src.resize_outline import ResizeOutline
+from src.screen_rects import (
+    _monitor_rect_containing_point,
+    monitor_rect_for_point,
+)
 from src.stream_text import split_chunks
 from src.prompt_bar import (
     CameraToggleButton,
@@ -169,28 +173,22 @@ from src.prompt_bar import (
     ModelBadgeButton,
     PromptTextEdit,
     SendButton,
+    _with_alpha,
+    begin_widget_resize,
     capture_for_engine,
-    is_hand_off_key,
-    is_screenshot_toggle_key,
-    is_submit_key,
+    collect_widget_hwnds,
+    count_wrapped_lines,
     screenshot_default,
     ICON_HOVER,
-    icon_colour,
+    paint_icon_button,
+    paint_prompt_box,
     palette_qcolor,
     ENGINE_GLYPHS,
     UNKNOWN_ENGINE_GLYPH,
-    paint_prompt_frame,
 )
 
 _UI_FONT_CSS = ", ".join(f"'{f}'" for f in FONT_FAMILY_UI)
 _CODE_FONT_CSS = ", ".join(f"'{f}'" for f in FONT_FAMILY_CODE)
-
-
-def _with_alpha(color_css: str, scale: float) -> str:
-    """Return an `rgba(r, g, b, a)` CSS string with `color_css`'s alpha scaled by `scale`."""
-    qc = palette_qcolor(color_css)
-    a = max(0.0, min(1.0, (qc.alpha() / 255.0) * scale))
-    return f"rgba({qc.red()}, {qc.green()}, {qc.blue()}, {a:.3f})"
 
 
 def _qcolor_with_alpha(color_css: str, alpha_override: float | None = None, *, scale: float = 1.0) -> QColor:
@@ -250,7 +248,7 @@ def _primary_button_css(*, compact: bool = False) -> str:
         f"border-color: {_with_alpha(COMPONENT_BUTTON_PRIMARY_BORDER, OPACITY_DISABLED)}; "
         f"}}"
     )
-from src.win32_window import exclude_from_screen_capture, get_virtual_screen_geometry
+from src.win32_window import exclude_from_screen_capture
 from src.exchange_parts import (
     SURFACE_LABELS,
     CameraMark,
@@ -317,6 +315,7 @@ def _block_map(views: list[MathTextView], origin: float = 0.0) -> list[tuple[str
     return out
 
 
+# GUI thread only (read and populated by paragraph_gap during layout/paint).
 _GAP_CACHE: dict[tuple, int] = {}
 
 
@@ -905,32 +904,21 @@ class ElevationCard(QFrame):
             f"color: {COLOR_TEXT_TERTIARY}; font-size: {FONT_SIZE_XS}px; font-family: {_UI_FONT_CSS}; "
             "background: transparent; border: none;"
         )
-        self.repo_label = QLabel(self)
-        self.repo_label.setObjectName("ElevationRepo")
-        self.repo_label.setTextFormat(Qt.TextFormat.PlainText)
-        self.repo_label.setWordWrap(True)
-        self.repo_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self.repo_label.setMinimumWidth(0)
-        self.repo_label.setStyleSheet(_elev_meta_css)
-        meta_layout.addWidget(self.repo_label)
 
-        self.mode_label = QLabel(self)
-        self.mode_label.setObjectName("ElevationMode")
-        self.mode_label.setTextFormat(Qt.TextFormat.PlainText)
-        self.mode_label.setWordWrap(True)
-        self.mode_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self.mode_label.setMinimumWidth(0)
-        self.mode_label.setStyleSheet(_elev_meta_css)
-        meta_layout.addWidget(self.mode_label)
+        def _make_meta_label(obj_name: str) -> QLabel:
+            lbl = QLabel(self)
+            lbl.setObjectName(obj_name)
+            lbl.setTextFormat(Qt.TextFormat.PlainText)
+            lbl.setWordWrap(True)
+            lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            lbl.setMinimumWidth(0)
+            lbl.setStyleSheet(_elev_meta_css)
+            meta_layout.addWidget(lbl)
+            return lbl
 
-        self.sends_label = QLabel(self)
-        self.sends_label.setObjectName("ElevationSends")
-        self.sends_label.setTextFormat(Qt.TextFormat.PlainText)
-        self.sends_label.setWordWrap(True)
-        self.sends_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self.sends_label.setMinimumWidth(0)
-        self.sends_label.setStyleSheet(_elev_meta_css)
-        meta_layout.addWidget(self.sends_label)
+        self.repo_label = _make_meta_label("ElevationRepo")
+        self.mode_label = _make_meta_label("ElevationMode")
+        self.sends_label = _make_meta_label("ElevationSends")
         layout.addLayout(meta_layout)
 
         # Buttons row
@@ -1119,21 +1107,19 @@ class ElevationCard(QFrame):
     def decline(self) -> None:
         self._on_decline()
 
-    def _on_approve(self) -> None:
+    def _decide(self, signal) -> None:
         if self._decided or self.state != "pending":
             return
         self._decided = True
         self.approve_button.setEnabled(False)
         self.decline_button.setEnabled(False)
-        self.approved.emit(self.exchange_id, self.elevation_id)
+        signal.emit(self.exchange_id, self.elevation_id)
+
+    def _on_approve(self) -> None:
+        self._decide(self.approved)
 
     def _on_decline(self) -> None:
-        if self._decided or self.state != "pending":
-            return
-        self._decided = True
-        self.approve_button.setEnabled(False)
-        self.decline_button.setEnabled(False)
-        self.declined.emit(self.exchange_id, self.elevation_id)
+        self._decide(self.declined)
 
 
 class ThumbnailLoader(QThread):
@@ -1388,50 +1374,29 @@ class ArtifactRow(QFrame):
         self._update_elided_title()
         self._update_elided_snippet()
 
-    def _update_elided_title(self) -> None:
-        if not self._raw_title:
-            self.title_label.setText("")
-            self.title_label.setToolTip("")
+    def _elide_label(self, label: QLabel, raw_text: str, extra_reserved: int = 0) -> None:
+        if not raw_text:
+            label.setText("")
+            label.setToolTip("")
             return
         w = self.width()
         if w <= 0:
-            self.title_label.setText(self._raw_title)
-            self.title_label.setToolTip("")
+            label.setText(raw_text)
+            label.setToolTip("")
             return
-        doc_w = self.doc_label.sizeHint().width()
         margins = self.layout().contentsMargins() if self.layout() else None
         left_m = margins.left() if margins else 10
         right_m = margins.right() if margins else 10
-        avail_w = max(40, w - left_m - right_m - doc_w - 16)
-        fm = self.title_label.fontMetrics()
-        elided = fm.elidedText(self._raw_title, Qt.TextElideMode.ElideRight, avail_w)
-        self.title_label.setText(elided)
-        if elided != self._raw_title:
-            self.title_label.setToolTip(self._raw_title)
-        else:
-            self.title_label.setToolTip("")
+        avail_w = max(40, w - left_m - right_m - extra_reserved)
+        elided = label.fontMetrics().elidedText(raw_text, Qt.TextElideMode.ElideRight, avail_w)
+        label.setText(elided)
+        label.setToolTip(raw_text if elided != raw_text else "")
+
+    def _update_elided_title(self) -> None:
+        self._elide_label(self.title_label, self._raw_title, self.doc_label.sizeHint().width() + 16)
 
     def _update_elided_snippet(self) -> None:
-        if not self._raw_first_line:
-            self.snippet_label.setText("")
-            self.snippet_label.setToolTip("")
-            return
-        w = self.width()
-        if w <= 0:
-            self.snippet_label.setText(self._raw_first_line)
-            self.snippet_label.setToolTip("")
-            return
-        margins = self.layout().contentsMargins() if self.layout() else None
-        left_m = margins.left() if margins else 10
-        right_m = margins.right() if margins else 10
-        avail_w = max(40, w - left_m - right_m)
-        fm = self.snippet_label.fontMetrics()
-        elided = fm.elidedText(self._raw_first_line, Qt.TextElideMode.ElideRight, avail_w)
-        self.snippet_label.setText(elided)
-        if elided != self._raw_first_line:
-            self.snippet_label.setToolTip(self._raw_first_line)
-        else:
-            self.snippet_label.setToolTip("")
+        self._elide_label(self.snippet_label, self._raw_first_line)
 
     def update_part(self, part: Part) -> None:
         self.part = part
@@ -1589,6 +1554,136 @@ class ExchangeView(QFrame):
 
         self.rebuild(exchange)
 
+    @staticmethod
+    def _match_part_by_identity(
+        remaining: list[QWidget], part: Part, want_collapsed: bool
+    ) -> Optional[QWidget]:
+        for w in remaining:
+            if want_collapsed:
+                if isinstance(w, CollapsedReplyRow) and w.part is part:
+                    return w
+            elif isinstance(w, PartView) and w.part is part:
+                return w
+            if isinstance(w, ElevationCard) and getattr(w, "part", None) is part:
+                return w
+            if isinstance(w, ArtifactRow) and getattr(w, "part", None) is part:
+                return w
+        return None
+
+    @staticmethod
+    def _match_elevation_card(remaining: list[QWidget], part: Part) -> Optional[QWidget]:
+        elev_id = None
+        if part.data and isinstance(part.data, dict) and isinstance(part.data.get("elevation"), dict):
+            elev_id = part.data["elevation"].get("id")
+        if elev_id is None:
+            return None
+        target_id = str(elev_id)
+        for w in remaining:
+            if isinstance(w, ElevationCard) and getattr(w, "elevation_id", None) == target_id:
+                return w
+        return None
+
+    @staticmethod
+    def _match_artifact_row(remaining: list[QWidget], part: Part) -> Optional[QWidget]:
+        art_dict = (part.data.get("artifact") if isinstance(part.data, dict) else {}) or {}
+        art_id = art_dict.get("artifact_id") or art_dict.get("id")
+        if art_id is None:
+            return None
+        target_id = str(art_id)
+        art_ver = art_dict.get("version")
+        for w in remaining:
+            if (
+                isinstance(w, ArtifactRow)
+                and getattr(w, "artifact_id", None) == target_id
+                and getattr(w, "version", None) == art_ver
+            ):
+                return w
+        return None
+
+    @staticmethod
+    def _same_part_signature(existing: Part, part: Part) -> bool:
+        return (
+            existing.kind == part.kind
+            and existing.agent == part.agent
+            and existing.form == part.form
+        )
+
+    @classmethod
+    def _match_fallback_part_widget(
+        cls, remaining: list[QWidget], part: Part, want_collapsed: bool
+    ) -> Optional[QWidget]:
+        if want_collapsed:
+            for w in remaining:
+                if isinstance(w, CollapsedReplyRow) and cls._same_part_signature(w.part, part):
+                    return w
+            return None
+        if part.kind == "reply" and not part.partial:
+            for w in remaining:
+                if isinstance(w, PartView) and w.is_streaming and w.part.agent == part.agent:
+                    return w
+        if part.kind not in ("elevation", "artifact"):
+            for w in remaining:
+                if (
+                    isinstance(w, PartView)
+                    and not w.is_streaming
+                    and cls._same_part_signature(w.part, part)
+                ):
+                    return w
+        return None
+
+    def _match_existing_widget(
+        self, remaining: list[QWidget], item: tuple, want_collapsed: bool
+    ) -> Optional[QWidget]:
+        if item[0] != "part":
+            agent = item[1]
+            for w in remaining:
+                if isinstance(w, ToolLine) and w.agent == agent:
+                    return w
+            return None
+        part = item[1]
+        match = self._match_part_by_identity(remaining, part, want_collapsed)
+        if match is None and part.kind == "elevation":
+            match = self._match_elevation_card(remaining, part)
+        if match is None and part.kind == "artifact":
+            match = self._match_artifact_row(remaining, part)
+        if match is None:
+            match = self._match_fallback_part_widget(remaining, part, want_collapsed)
+        return match
+
+    def _build_item_widget(self, item: tuple, want_collapsed: bool) -> QWidget:
+        if item[0] != "part":
+            return ToolLine(item[1], item[2], self.parts_container)
+        part = item[1]
+        if part.kind == "elevation":
+            widget: QWidget = ElevationCard(self.exchange_id, part, self.parts_container)
+            widget.approved.connect(self.elevation_approved)
+            widget.declined.connect(self.elevation_declined)
+            return widget
+        if part.kind == "artifact":
+            widget = ArtifactRow(self.exchange_id, part, self.parts_container)
+            widget.open_clicked.connect(self.artifact_open_requested)
+            widget.save_as_clicked.connect(self.artifact_save_as_requested)
+            return widget
+        if want_collapsed:
+            return CollapsedReplyRow(part, self.parts_container, config=self.config)
+        return PartView(part, self.parts_container, config=self.config)
+
+    def _apply_item_views(self, new_views: list[QWidget], remaining: list[QWidget]) -> None:
+        for old in remaining:
+            self.parts_layout.removeWidget(old)
+            old.hide()
+            old.setParent(None)
+            old.deleteLater()
+
+        for idx, widget in enumerate(new_views):
+            self.parts_layout.insertWidget(idx, widget)
+            widget.show()
+        self.item_views = new_views
+        self.part_views = [w for w in self.item_views if isinstance(w, PartView)]
+        self.collapsed_rows = [w for w in self.item_views if isinstance(w, CollapsedReplyRow)]
+        self.elevation_cards = [w for w in self.item_views if isinstance(w, ElevationCard)]
+        self.artifact_rows = [w for w in self.item_views if isinstance(w, ArtifactRow)]
+
     def rebuild(self, exchange: Optional[Exchange] = None, *, now: Optional[float] = None) -> None:
         """Rebuilds this view in place from `exchange`."""
         if exchange is not None:
@@ -1612,78 +1707,8 @@ class ExchangeView(QFrame):
 
         for item in items:
             want_part = item[0] == "part"
-            match: Optional[QWidget] = None
-            if want_part:
-                part = item[1]
-                want_collapsed = id(part) in collapsed_part_ids
-                for w in remaining:
-                    if want_collapsed:
-                        if isinstance(w, CollapsedReplyRow) and w.part is part:
-                            match = w
-                            break
-                    elif isinstance(w, PartView) and w.part is part:
-                        match = w
-                        break
-                    if isinstance(w, ElevationCard) and getattr(w, "part", None) is part:
-                        match = w
-                        break
-                    if isinstance(w, ArtifactRow) and getattr(w, "part", None) is part:
-                        match = w
-                        break
-                if match is None and part.kind == "elevation":
-                    elev_id = None
-                    if part.data and isinstance(part.data, dict) and isinstance(part.data.get("elevation"), dict):
-                        elev_id = part.data["elevation"].get("id")
-                    for w in remaining:
-                        if isinstance(w, ElevationCard) and elev_id is not None and getattr(w, "elevation_id", None) == str(elev_id):
-                            match = w
-                            break
-                if match is None and part.kind == "artifact":
-                    art_dict = (part.data.get("artifact") if isinstance(part.data, dict) else {}) or {}
-                    art_id = art_dict.get("artifact_id") or art_dict.get("id")
-                    art_ver = art_dict.get("version")
-                    for w in remaining:
-                        if (
-                            isinstance(w, ArtifactRow)
-                            and art_id is not None
-                            and getattr(w, "artifact_id", None) == str(art_id)
-                            and getattr(w, "version", None) == art_ver
-                        ):
-                            match = w
-                            break
-                if match is None and want_collapsed:
-                    for w in remaining:
-                        if (
-                            isinstance(w, CollapsedReplyRow)
-                            and w.part.kind == part.kind
-                            and w.part.agent == part.agent
-                            and w.part.form == part.form
-                        ):
-                            match = w
-                            break
-                if match is None and not want_collapsed and part.kind == "reply" and not part.partial:
-                    for w in remaining:
-                        if isinstance(w, PartView) and w.is_streaming and w.part.agent == part.agent:
-                            match = w
-                            break
-                if match is None and not want_collapsed and part.kind not in ("elevation", "artifact"):
-                    for w in remaining:
-                        if (
-                            isinstance(w, PartView)
-                            and not w.is_streaming
-                            and w.part.kind == part.kind
-                            and w.part.agent == part.agent
-                            and w.part.form == part.form
-                        ):
-                            match = w
-                            break
-            else:
-                agent = item[1]
-                for w in remaining:
-                    if isinstance(w, ToolLine) and w.agent == agent:
-                        match = w
-                        break
-
+            want_collapsed = want_part and id(item[1]) in collapsed_part_ids
+            match = self._match_existing_widget(remaining, item, want_collapsed)
             if match is not None:
                 remaining.remove(match)
                 if want_part:
@@ -1692,38 +1717,9 @@ class ExchangeView(QFrame):
                     match.set_tools(item[1], item[2])
                 new_views.append(match)
             else:
-                if want_part:
-                    if item[1].kind == "elevation":
-                        widget: QWidget = ElevationCard(self.exchange_id, item[1], self.parts_container)
-                        widget.approved.connect(self.elevation_approved)
-                        widget.declined.connect(self.elevation_declined)
-                    elif item[1].kind == "artifact":
-                        widget = ArtifactRow(self.exchange_id, item[1], self.parts_container)
-                        widget.open_clicked.connect(self.artifact_open_requested)
-                        widget.save_as_clicked.connect(self.artifact_save_as_requested)
-                    elif want_collapsed:
-                        widget = CollapsedReplyRow(item[1], self.parts_container, config=self.config)
-                    else:
-                        widget = PartView(item[1], self.parts_container, config=self.config)
-                else:
-                    widget = ToolLine(item[1], item[2], self.parts_container)
-                new_views.append(widget)
+                new_views.append(self._build_item_widget(item, want_collapsed))
 
-        for old in remaining:
-            self.parts_layout.removeWidget(old)
-            old.hide()
-            old.setParent(None)
-            old.deleteLater()
-
-        for idx, widget in enumerate(new_views):
-            self.parts_layout.insertWidget(idx, widget)
-            widget.show()
-        self.item_views = new_views
-        self.part_views = [w for w in self.item_views if isinstance(w, PartView)]
-        self.collapsed_rows = [w for w in self.item_views if isinstance(w, CollapsedReplyRow)]
-        self.elevation_cards = [w for w in self.item_views if isinstance(w, ElevationCard)]
-        self.artifact_rows = [w for w in self.item_views if isinstance(w, ArtifactRow)]
-
+        self._apply_item_views(new_views, remaining)
         self.parts_container.setVisible(bool(visible))
         self.refresh_status_line(now=now)
 
@@ -2138,6 +2134,14 @@ class ReadingPanel(QScrollArea):
         self._resize_anchor_settles = 0
         self._pending_resize_anchor = None
 
+    def _resize_feed_to_width(self, vp_w: int) -> None:
+        new_h = max(
+            self.feed_layout.totalSizeHint().height(),
+            self.feed_layout.heightForWidth(vp_w),
+        )
+        self.feed_container.resize(vp_w, new_h)
+        self.feed_layout.activate()
+
     def resizeEvent(self, event: Optional[QResizeEvent]) -> None:  # noqa: N802
         old_w = event.oldSize().width() if event is not None else -1
         new_w = event.size().width() if event is not None else -1
@@ -2158,12 +2162,7 @@ class ReadingPanel(QScrollArea):
             try:
                 vp_w = self.viewport().width() if self.viewport() is not None else self.feed_container.width()
                 if vp_w > 0:
-                    new_h = max(
-                        self.feed_layout.totalSizeHint().height(),
-                        self.feed_layout.heightForWidth(vp_w),
-                    )
-                    self.feed_container.resize(vp_w, new_h)
-                    self.feed_layout.activate()
+                    self._resize_feed_to_width(vp_w)
             finally:
                 self._adjusting_scroll = False
             self._sync_layout_and_scrollbar()
@@ -2381,12 +2380,7 @@ class ReadingPanel(QScrollArea):
                 if vp_w > 0:
                     for view in inserted_views:
                         view.layout_now()
-                    new_h = max(
-                        self.feed_layout.totalSizeHint().height(),
-                        self.feed_layout.heightForWidth(vp_w),
-                    )
-                    self.feed_container.resize(vp_w, new_h)
-                    self.feed_layout.activate()
+                    self._resize_feed_to_width(vp_w)
             finally:
                 self._adjusting_scroll = False
             self._sync_layout_and_scrollbar()
@@ -2455,6 +2449,7 @@ class ReadingPanel(QScrollArea):
 # ---------------------------------------------------------------------------
 
 WM_ACTIVATE = 0x0006
+WM_CAPTURECHANGED = 0x0215
 WA_INACTIVE = 0
 
 
@@ -2473,71 +2468,6 @@ def previous_window_on_activate(
     if (int(wparam) & 0xFFFF) != WA_INACTIVE and lparam and int(lparam) not in own:
         return int(lparam)
     return current
-
-
-def _extract_screen_rect(screen: Any) -> Optional[tuple[int, int, int, int]]:
-    """Extracts `(x, y, w, h)` from a `QScreen`, `QRect`, or 4-tuple."""
-    if screen is None:
-        return None
-    if isinstance(screen, (tuple, list)) and len(screen) == 4:
-        return int(screen[0]), int(screen[1]), int(screen[2]), int(screen[3])
-    for attr in ("availableGeometry", "geometry"):
-        if hasattr(screen, attr):
-            val = getattr(screen, attr)
-            geom = val() if callable(val) else val
-            if isinstance(geom, (tuple, list)) and len(geom) == 4:
-                return int(geom[0]), int(geom[1]), int(geom[2]), int(geom[3])
-            if hasattr(geom, "x") and hasattr(geom, "width"):
-                return int(geom.x()), int(geom.y()), int(geom.width()), int(geom.height())
-    if hasattr(screen, "x") and hasattr(screen, "width"):
-        return int(screen.x()), int(screen.y()), int(screen.width()), int(screen.height())
-    return None
-
-
-def _monitor_rect_containing_point(
-    cx: int,
-    cy: int,
-    screens: Optional[Iterable[Any]] = None,
-) -> Optional[tuple[int, int, int, int]]:
-    """
-    Returns `(sx, sy, sw, sh)` of the monitor containing `(cx, cy)` from `screens`
-    (defaults to `QApplication.screens()`), or `None` when `(cx, cy)` lies outside all
-    listed screens.
-    """
-    if screens is None:
-        screens = QApplication.screens()
-    for screen in screens or ():
-        rect = _extract_screen_rect(screen)
-        if rect is not None and rect[2] > 0 and rect[3] > 0:
-            sx, sy, sw, sh = rect
-            if sx <= cx < sx + sw and sy <= cy < sy + sh:
-                return rect
-    return None
-
-
-def monitor_rect_for_point(
-    cx: int,
-    cy: int,
-    screens: Optional[Iterable[Any]] = None,
-) -> tuple[int, int, int, int]:
-    """
-    Returns `(sx, sy, sw, sh)` of the monitor containing `(cx, cy)` from `screens`
-    (defaults to `QApplication.screens()`), falling back to the first screen or the
-    virtual screen geometry when `(cx, cy)` is outside all listed screens.
-    """
-    if screens is None:
-        screens = QApplication.screens()
-    rects: list[tuple[int, int, int, int]] = []
-    for screen in screens or ():
-        rect = _extract_screen_rect(screen)
-        if rect is not None and rect[2] > 0 and rect[3] > 0:
-            rects.append(rect)
-            sx, sy, sw, sh = rect
-            if sx <= cx < sx + sw and sy <= cy < sy + sh:
-                return rect
-    if rects:
-        return rects[0]
-    return get_virtual_screen_geometry()
 
 
 # The room the prompt box keeps at the HUD's smallest width (340 px min input width at 420 px, R8)
@@ -2626,7 +2556,8 @@ def engine_label(
             return name, eff_str
 
         return str(engine_key), None
-    except Exception:
+    except Exception as e:
+        log_once(f"hud: engine_label failed ({type(e).__name__})")
         return str(engine_key), None
 
 
@@ -2748,45 +2679,32 @@ class HudTargetChip(QPushButton):
         painter.end()
 
 
-def _paint_icon_button_frame(
-    painter: QPainter,
-    w: float,
-    h: float,
-    *,
-    hovered: bool,
-    pressed: bool,
-    focused: bool,
-    enabled: bool,
-    on: bool = False,
-) -> QColor:
-    """Paint spec 7.4 / §7 interaction states for a 26x26 icon button and return glyph colour."""
-    if enabled and pressed:
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QBrush(palette_qcolor(COLOR_FILL_PRESSED)))
-        painter.drawRoundedRect(QRectF(0.0, 0.0, w, h), float(RADIUS_MD), float(RADIUS_MD))
-    elif enabled and hovered:
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QBrush(palette_qcolor(COLOR_FILL_HOVER)))
-        painter.drawRoundedRect(QRectF(0.0, 0.0, w, h), float(RADIUS_MD), float(RADIUS_MD))
-    if focused:
-        painter.setPen(QPen(palette_qcolor(COLOR_FOCUS_RING), float(BORDER_WIDTH_FOCUS)))
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawRoundedRect(QRectF(1.0, 1.0, w - 2.0, h - 2.0), float(RADIUS_MD), float(RADIUS_MD))
-    alpha = 1.0 if enabled else OPACITY_DISABLED
-    return icon_colour(hovered=enabled and (hovered or pressed), on=on, alpha=alpha)
+class _HudIconButton(QPushButton):
+    """Base for 26x26 vector icon buttons in the HUD top strip."""
 
-
-class HudKeepShownButton(QPushButton):
-    """
-    Checkable vector ghost button (26x26) drawn with `QPainter` for keeping the HUD shown (#096).
-    """
-
-    def __init__(self, parent: Optional[QWidget] = None) -> None:
+    def __init__(self, obj_name: str, tooltip: str = "", parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
-        self.setObjectName("HudKeepShownButton")
+        self.setObjectName(obj_name)
         self.setFixedSize(26, 26)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        if tooltip:
+            self.setToolTip(tooltip)
+
+
+class _HudCheckableIconButton(_HudIconButton):
+    """Checkable 26x26 vector icon button with toggled tooltip."""
+
+    def __init__(
+        self,
+        obj_name: str,
+        checked_tooltip: str,
+        unchecked_tooltip: str,
+        parent: Optional[QWidget] = None,
+    ) -> None:
+        super().__init__(obj_name, parent=parent)
+        self._checked_tooltip = checked_tooltip
+        self._unchecked_tooltip = unchecked_tooltip
         self.setCheckable(True)
         self._update_tooltip(False)
         self.toggled.connect(self._update_tooltip)
@@ -2796,26 +2714,22 @@ class HudKeepShownButton(QPushButton):
         self._update_tooltip(self.isChecked())
 
     def _update_tooltip(self, checked: bool) -> None:
-        self.setToolTip("Stop keeping shown" if checked else "Keep shown")
+        self.setToolTip(self._checked_tooltip if checked else self._unchecked_tooltip)
         self.update()
+
+
+class HudKeepShownButton(_HudCheckableIconButton):
+    """
+    Checkable vector ghost button (26x26) drawn with `QPainter` for keeping the HUD shown (#096).
+    """
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__("HudKeepShownButton", "Stop keeping shown", "Keep shown", parent)
 
     def paintEvent(self, event) -> None:  # noqa: N802
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        w = float(self.width())
-        h = float(self.height())
-        cx, cy = w / 2.0, h / 2.0
         is_checked = self.isChecked()
-        glyph_col = _paint_icon_button_frame(
-            painter,
-            w,
-            h,
-            hovered=self.underMouse(),
-            pressed=self.isDown(),
-            focused=self.hasFocus(),
-            enabled=self.isEnabled(),
-            on=is_checked,
-        )
+        cx, cy, glyph_col = paint_icon_button(self, painter, on=is_checked)
 
         pen = QPen(glyph_col, 1.5)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
@@ -2838,46 +2752,17 @@ class HudKeepShownButton(QPushButton):
         painter.end()
 
 
-class HudPinButton(QPushButton):
+class HudPinButton(_HudCheckableIconButton):
     """
     Checkable vector pin button drawn with `QPainter` (no image files) for pinning the HUD position.
     """
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
-        super().__init__(parent)
-        self.setObjectName("HudPinButton")
-        self.setFixedSize(26, 26)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.setCheckable(True)
-        self._update_tooltip(False)
-        self.toggled.connect(self._update_tooltip)
-
-    def setChecked(self, checked: bool) -> None:  # noqa: N802
-        super().setChecked(checked)
-        self._update_tooltip(self.isChecked())
-
-    def _update_tooltip(self, checked: bool) -> None:
-        self.setToolTip("Unpin" if checked else "Pin position")
-        self.update()
+        super().__init__("HudPinButton", "Unpin", "Pin position", parent)
 
     def paintEvent(self, event) -> None:  # noqa: N802
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        w = float(self.width())
-        h = float(self.height())
-        cx, cy = w / 2.0, h / 2.0
-        is_checked = self.isChecked()
-        glyph_col = _paint_icon_button_frame(
-            painter,
-            w,
-            h,
-            hovered=self.underMouse(),
-            pressed=self.isDown(),
-            focused=self.hasFocus(),
-            enabled=self.isEnabled(),
-            on=is_checked,
-        )
+        cx, cy, glyph_col = paint_icon_button(self, painter, on=self.isChecked())
 
         pen = QPen(glyph_col, 1.5)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
@@ -2915,35 +2800,17 @@ class HudPinButton(QPushButton):
         painter.end()
 
 
-class HudMinimizeButton(QPushButton):
+class HudMinimizeButton(_HudIconButton):
     """
     Vector minimize (`—`) button drawn as a short horizontal line with `QPainter`.
     """
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
-        super().__init__(parent)
-        self.setObjectName("HudMinimizeButton")
-        self.setFixedSize(26, 26)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.setToolTip("Minimize HUD")
+        super().__init__("HudMinimizeButton", "Minimize HUD", parent)
 
     def paintEvent(self, event) -> None:  # noqa: N802
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        w = float(self.width())
-        h = float(self.height())
-        cx, cy = w / 2.0, h / 2.0
-        glyph_col = _paint_icon_button_frame(
-            painter,
-            w,
-            h,
-            hovered=self.underMouse(),
-            pressed=self.isDown(),
-            focused=self.hasFocus(),
-            enabled=self.isEnabled(),
-            on=False,
-        )
+        cx, cy, glyph_col = paint_icon_button(self, painter, on=False)
         pen = QPen(glyph_col, 1.8)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         painter.setPen(pen)
@@ -2957,35 +2824,17 @@ class HudMinimizeButton(QPushButton):
         painter.end()
 
 
-class HudCloseButton(QPushButton):
+class HudCloseButton(_HudIconButton):
     """
     Vector close (`×`) button drawn with `QPainter` (no image files) for closing the HUD.
     """
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
-        super().__init__(parent)
-        self.setObjectName("HudCloseButton")
-        self.setFixedSize(26, 26)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.setToolTip("Close HUD (Esc returns focus)")
+        super().__init__("HudCloseButton", "Close HUD (Esc returns focus)", parent)
 
     def paintEvent(self, event) -> None:  # noqa: N802
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        w = float(self.width())
-        h = float(self.height())
-        cx, cy = w / 2.0, h / 2.0
-        glyph_col = _paint_icon_button_frame(
-            painter,
-            w,
-            h,
-            hovered=self.underMouse(),
-            pressed=self.isDown(),
-            focused=self.hasFocus(),
-            enabled=self.isEnabled(),
-            on=False,
-        )
+        cx, cy, glyph_col = paint_icon_button(self, painter, on=False)
         pen = QPen(glyph_col, 1.6)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         painter.setPen(pen)
@@ -3005,6 +2854,7 @@ class HudCloseButton(QPushButton):
         painter.end()
 
 
+# GUI thread only (saved at import; compared in _cursor_pos to detect test fakes).
 _ORIG_QCURSOR_POS = QCursor.pos
 
 
@@ -3016,7 +2866,8 @@ def _cursor_pos() -> tuple[int, int]:
     try:
         pos = win32gui.GetCursorPos()
         return int(pos[0]), int(pos[1])
-    except Exception:
+    except Exception as e:
+        log_once(f"hud: _cursor_pos GetCursorPos failed ({type(e).__name__})")
         pt = QCursor.pos()
         return int(pt.x()), int(pt.y())
 
@@ -3095,32 +2946,19 @@ class HudEngineButton(QPushButton):
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         w = float(self.width())
         h = float(self.height())
         is_enabled = self.isEnabled()
         is_hovered = is_enabled and self.underMouse()
         is_pressed = is_enabled and self.isDown()
-        is_focused = self.hasFocus()
         alpha_scale = OPACITY_DISABLED if not is_enabled else 1.0
 
-        if is_pressed:
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QBrush(palette_qcolor(COLOR_FILL_PRESSED)))
-            painter.drawRoundedRect(QRectF(0.0, 0.0, w, h), float(RADIUS_MD), float(RADIUS_MD))
-        elif is_hovered:
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QBrush(palette_qcolor(COLOR_FILL_HOVER)))
-            painter.drawRoundedRect(QRectF(0.0, 0.0, w, h), float(RADIUS_MD), float(RADIUS_MD))
-        if is_focused:
-            painter.setPen(QPen(palette_qcolor(COLOR_FOCUS_RING), float(BORDER_WIDTH_FOCUS)))
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawRoundedRect(QRectF(1.0, 1.0, w - 2.0, h - 2.0), float(RADIUS_MD), float(RADIUS_MD))
+        _, _, glyph_col = paint_icon_button(self, painter, on=True)
 
         # Draw glyph in icon_colour(hovered=is_hovered, on=True)
         x = float(SPACE_6)
         if self._glyph:
-            painter.setPen(QPen(icon_colour(hovered=is_hovered or is_pressed, on=True, alpha=alpha_scale)))
+            painter.setPen(QPen(glyph_col))
             glyph_font = QFont(FONT_FAMILY_UI[0])
             glyph_font.setPixelSize(int(FONT_SIZE_XL))
             glyph_font.setWeight(QFont.Weight.DemiBold)
@@ -3205,31 +3043,8 @@ class HudPromptBox(QFrame):
         alpha = max(0.0, min(1.0, float(getattr(win, "_bar_alpha", 1.0))))
         if alpha <= 0.0:
             return
-
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-
-        w = float(self.width())
-        h = float(self.height())
-        radius = float(RADIUS_LG)
-
-        has_focus = False
-        input_box = getattr(win, "input_box", None)
-        if input_box is not None and input_box.hasFocus():
-            has_focus = True
-
-        disabled = (not self.isEnabled()) or (input_box is not None and not input_box.isEnabled())
-        eff_alpha = alpha * OPACITY_DISABLED if disabled else alpha
-
-        # Surface fill: color.surface.glass at opacity.glass scaled by alpha (and opacity.disabled if disabled)
-        bg_col = _qcolor_with_alpha(COLOR_SURFACE_GLASS, scale=eff_alpha)
-        bg_col.setAlpha(int(round(0.94 * eff_alpha * 255)))
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QBrush(bg_col))
-        painter.drawRoundedRect(QRectF(0.5, 0.5, w - 1.0, h - 1.0), radius, radius)
-
-        # Border and glow
-        paint_prompt_frame(painter, w, h, radius, focused=has_focus and not disabled, alpha=eff_alpha)
+        paint_prompt_box(self, painter, radius=float(RADIUS_LG), alpha=alpha)
         painter.end()
 
 
@@ -3268,21 +3083,7 @@ class HudSendButton(SendButton):
 
     def paintEvent(self, event) -> None:  # noqa: N802
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        w = float(self.width())
-        h = float(self.height())
-        cx, cy = w / 2.0, h / 2.0
-
-        arrow_col = _paint_icon_button_frame(
-            painter,
-            w,
-            h,
-            hovered=self.underMouse(),
-            pressed=self.isDown(),
-            focused=self.hasFocus(),
-            enabled=self.isEnabled(),
-            on=self.has_content,
-        )
+        cx, cy, arrow_col = paint_icon_button(self, painter, on=self.has_content)
 
         pen = QPen(arrow_col, 2.0)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
@@ -3405,6 +3206,7 @@ class HudWindow(QWidget):
         self._resize_start_global: QPoint = QPoint(0, 0)
         self._resize_start_local: QPoint = QPoint(0, 0)
         self._resize_start_rect: tuple[int, int, int, int] = (0, 0, 0, 0)
+        self._resize_outline: Optional[ResizeOutline] = None  # made on the first width drag (#157)
 
         self._bar_alpha: float = float(self.config.dormant_hit_alpha)
         self._panel_alpha: float = 0.0
@@ -3738,33 +3540,15 @@ class HudWindow(QWidget):
             return 1
         w = width if width is not None else self.width()
         wrap_width = max(100.0, float(w - self._input_horizontal_margin()))
-        font = self.input_box.font()
-        total_lines = 0
-        for block in text.split("\n"):
-            if not block:
-                total_lines += 1
-                continue
-            layout = QTextLayout(block, font)
-            opt = QTextOption()
-            opt.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
-            layout.setTextOption(opt)
-            layout.beginLayout()
-            block_lines = 0
-            while True:
-                line = layout.createLine()
-                if not line.isValid():
-                    break
-                line.setLineWidth(wrap_width)
-                block_lines += 1
-            layout.endLayout()
-            total_lines += max(1, block_lines)
-        return max(1, total_lines)
+        return count_wrapped_lines(text, self.input_box.font(), wrap_width)
 
-    def live_bar_height(self) -> int:
-        """Live bar height based on input lines (108 px base + 19 px per additional line, max 4 lines) (#097)."""
+    def live_bar_height(self, width: Optional[int] = None) -> int:
+        """Live bar height based on input lines (108 px base + 19 px per additional line, max 4 lines) (#097).
+
+        `width` asks for the height at another HUD width than the current one (#157)."""
         if getattr(self, "presence", None) is not None and self.presence.state == STATE_DORMANT:
             return int(self.config.bar_height)
-        lines = max(1, min(int(self.config.max_input_lines), self._input_line_count()))
+        lines = max(1, min(int(self.config.max_input_lines), self._input_line_count(width)))
         step = int(self.config.input_line_step)
         return int(self.config.bar_height) + (lines - 1) * step
 
@@ -3938,7 +3722,21 @@ class HudWindow(QWidget):
     def _cancel_interaction(self) -> None:
         self._dragging = False
         self._resize_edge = None
+        self._hide_resize_outline()
         self.unsetCursor()
+
+    def _is_width_resize(self) -> bool:
+        """True while an edge that changes the width is dragged: all of them but `bottom` (#157)."""
+        return self._resize_edge is not None and self._resize_edge != "bottom"
+
+    def _cancel_width_resize(self) -> None:
+        """Drops a width drag whose release may never arrive; the HUD keeps its size (#157)."""
+        if self._is_width_resize():
+            self._cancel_interaction()
+
+    def _hide_resize_outline(self) -> None:
+        if self._resize_outline is not None:
+            self._resize_outline.hide()
 
     def _apply_presence_view(
         self,
@@ -4377,22 +4175,7 @@ class HudWindow(QWidget):
         self._has_focus = False
         self._drive_presence(self.presence.minimize)
         if had_focus:
-            tracker = get_focus_tracker()
-            try:
-                cur_fg = int(win32gui.GetForegroundWindow())
-            except Exception:
-                cur_fg = 0
-            target = restore_target(
-                cur_fg,
-                self._own_hwnds(),
-                tracker.last_external_hwnd or self.previous_hwnd,
-                has_focus=had_focus,
-            )
-            if target:
-                try:
-                    win32gui.SetForegroundWindow(target)
-                except Exception:
-                    pass
+            give_focus_back(self._own_hwnds(), self.previous_hwnd, had_focus)
 
     def _handle_artifact_open(self, exchange_id: str, artifact_id: str, version: int) -> None:
         self.minimize_hud()
@@ -4467,7 +4250,8 @@ class HudWindow(QWidget):
         own = self._own_hwnds()
         try:
             fg = int(win32gui.GetForegroundWindow())
-        except Exception:
+        except Exception as e:
+            log_once(f"hud: restore_hud GetForegroundWindow failed ({type(e).__name__})")
             fg = 0
         if fg and fg not in own:
             self.previous_hwnd = fg
@@ -4486,54 +4270,29 @@ class HudWindow(QWidget):
     # ---- Window handles & focus ------------------------------------------
 
     def _own_hwnds(self) -> set[int]:
-        hwnds: set[int] = set()
-        for widget in (
-            self,
-            self.prompt_bar,
-            getattr(self.prompt_bar, "response_card", None),
-            self.overlay,
-        ):
-            if widget is not None and hasattr(widget, "winId"):
-                try:
-                    if hasattr(widget, "testAttribute") and not widget.testAttribute(
-                        Qt.WidgetAttribute.WA_WState_Created
-                    ):
-                        continue
-                    h = int(widget.winId())
-                    if h:
-                        hwnds.add(h)
-                except Exception:
-                    pass
-        return hwnds
+        return collect_widget_hwnds(
+            (
+                self,
+                self.prompt_bar,
+                getattr(self.prompt_bar, "response_card", None),
+                self.overlay,
+            ),
+            log_prefix="hud: _own_hwnds",
+        )
 
     def _restore_focus(self) -> None:
         had_focus = self._has_focus
         self._has_focus = False
         self._sync_pointer()
         self._drive_presence(self.presence.focus_out)
-        tracker = get_focus_tracker()
-        try:
-            cur_fg = int(win32gui.GetForegroundWindow())
-        except Exception:
-            cur_fg = 0
-        target = restore_target(
-            cur_fg,
-            self._own_hwnds(),
-            tracker.last_external_hwnd or self.previous_hwnd,
-            has_focus=had_focus,
-        )
-        if target:
-            try:
-                win32gui.SetForegroundWindow(target)
-            except Exception:
-                pass
+        give_focus_back(self._own_hwnds(), self.previous_hwnd, had_focus)
 
     def _restack(self) -> None:
         if self.stack is not None:
             try:
                 self.stack.restack()
-            except Exception:
-                pass
+            except Exception as e:
+                log_once(f"hud: _restack failed ({type(e).__name__})")
 
     # ---- Lifecycle & summon ----------------------------------------------
 
@@ -4542,12 +4301,13 @@ class HudWindow(QWidget):
         super().showEvent(event)
         try:
             exclude_from_screen_capture(int(self.winId()))
-        except Exception:
-            pass
+        except Exception as e:
+            log_once(f"hud: showEvent capture exclusion failed ({type(e).__name__})")
         self._sync_presence_timer()
 
     def hideEvent(self, event) -> None:  # noqa: N802
         super().hideEvent(event)
+        self._cancel_interaction()  # a hidden HUD gets no release, and leaves no outline (#157)
         self._sync_presence_timer()
 
     def closeEvent(self, event) -> None:  # noqa: N802
@@ -4596,7 +4356,8 @@ class HudWindow(QWidget):
         else:
             try:
                 fg = int(win32gui.GetForegroundWindow())
-            except Exception:
+            except Exception as e:
+                log_once(f"hud: summon GetForegroundWindow failed ({type(e).__name__})")
                 fg = 0
             if fg and fg not in own:
                 self.previous_hwnd = fg
@@ -4624,7 +4385,8 @@ class HudWindow(QWidget):
         if not self._placed:
             try:
                 cur_x, cur_y = win32gui.GetCursorPos()
-            except Exception:
+            except Exception as e:
+                log_once(f"hud: summon GetCursorPos failed ({type(e).__name__})")
                 cur_x, cur_y = 0, 0
             w = self._hud_width
             h = live_bar_h + self._panel_height
@@ -4791,22 +4553,7 @@ class HudWindow(QWidget):
         self.hide()
         self._sync_presence_timer()
         if had_focus:
-            tracker = get_focus_tracker()
-            try:
-                cur_fg = int(win32gui.GetForegroundWindow())
-            except Exception:
-                cur_fg = 0
-            target = restore_target(
-                cur_fg,
-                self._own_hwnds(),
-                tracker.last_external_hwnd or self.previous_hwnd,
-                has_focus=had_focus,
-            )
-            if target:
-                try:
-                    win32gui.SetForegroundWindow(target)
-                except Exception:
-                    pass
+            give_focus_back(self._own_hwnds(), self.previous_hwnd, had_focus)
 
     def cycle_model(self) -> None:
         if self._targets_middleman():
@@ -4853,30 +4600,7 @@ class HudWindow(QWidget):
         return sent
 
     def keyPressEvent(self, event) -> None:  # noqa: N802
-        key = event.key()
-        mods = event.modifiers()
-        if is_submit_key(key, mods):
-            self.submit()
-            event.accept()
-            return
-        if key == Qt.Key.Key_Tab:
-            self.cycle_model()
-            event.accept()
-            return
-        if is_hand_off_key(key, mods):
-            self.hand_off_prompt()
-            event.accept()
-            return
-        if is_screenshot_toggle_key(key, mods):
-            self.toggle_screenshot()
-            event.accept()
-            return
-        if key == Qt.Key.Key_Escape:
-            if mods & Qt.KeyboardModifier.ShiftModifier:
-                self.cancel_prompts()
-            else:
-                self.on_escape()
-            event.accept()
+        if handle_prompt_shortcut(self, event, cycle_keys=(Qt.Key.Key_Tab,)):
             return
         super().keyPressEvent(event)
 
@@ -4972,12 +4696,13 @@ class HudWindow(QWidget):
             event.globalPosition().toPoint(),
         )
 
-    def _apply_resize_delta(self, dx: int, dy: int) -> None:
-        edge = self._resize_edge
-        if not edge:
-            return
+    def _resize_target(self, dx: int, dy: int) -> tuple[int, int, int, int]:
+        """The rectangle the HUD takes when the dragged edge is `(dx, dy)` from where it was pressed.
+
+        The one computation behind the preview outline and the release (#157); it changes nothing."""
+        edge = self._resize_edge or ""
         x0, y0, w0, h0 = self._resize_start_rect
-        live_bar_h = self.live_bar_height()
+        live_bar_h = self.live_bar_height(w0)
         min_w = self._effective_min_width()
         min_h = live_bar_h + int(self.config.min_panel_height)
 
@@ -5012,6 +4737,20 @@ class HudWindow(QWidget):
         )
         rw = max(min_w, rw)
         rh = max(min_h, rh)
+        # A draft that wraps differently at the new width changes the bar's height. The release's
+        # relayout would add that, so the rectangle carries it and the HUD is set only once.
+        bar_change = self.live_bar_height(rw) - live_bar_h
+        if bar_change:
+            rx, ry, rw, rh = hud_rect((rx, ry, rw, rh + bar_change), screen_rect, self.config.monitor_margin)
+        return rx, ry, rw, rh
+
+    def _apply_resize_delta(self, dx: int, dy: int) -> None:
+        """Applies this drag to the HUD."""
+        edge = self._resize_edge
+        if not edge:
+            return
+        rx, ry, rw, rh = self._resize_target(dx, dy)
+        live_bar_h = self.live_bar_height(rw)
         self.setGeometry(rx, ry, rw, rh)
         if "right" in edge or "left" in edge:
             self._hud_width = int(rw)
@@ -5021,6 +4760,15 @@ class HudWindow(QWidget):
                 int(rh) - live_bar_h,
             )
 
+    def _preview_resize(self, dx: int, dy: int) -> None:
+        """Moves the outline to the rectangle this drag would give; the HUD stays as it is (#157)."""
+        outline = self._resize_outline
+        if dx == 0 and dy == 0 and (outline is None or outline.isHidden()):
+            return  # a press that has not moved shows nothing
+        if outline is None:
+            outline = self._resize_outline = ResizeOutline(self, radius=self.config.corner_radius)
+        outline.show_at(QRect(*self._resize_target(dx, dy)))
+
     # ---- Win32 activation & mouse/hover/wheel ----------------------------
 
     def _cursor_pos(self) -> tuple[int, int]:
@@ -5029,6 +4777,9 @@ class HudWindow(QWidget):
     def _is_cursor_inside(self) -> bool:
         cx, cy = self._cursor_pos()
         return self.frameGeometry().contains(QPoint(int(cx), int(cy)))
+
+    def _left_button_down(self) -> bool:
+        return win32api.GetKeyState(win32con.VK_LBUTTON) < 0
 
     def nativeEvent(self, eventType, message):  # noqa: N802, N803
         try:
@@ -5052,12 +4803,20 @@ class HudWindow(QWidget):
                     if wakes:
                         self._drive_presence(self.presence.focus_in)
                     elif not active:
+                        # A width drag's release may never arrive now: drop it (#157)
+                        self._cancel_width_resize()
                         # Focus went to another app: without this check a stale pointer
                         # would stop focus_out from starting the decay.
                         self._sync_pointer()
                         self._drive_presence(self.presence.focus_out)
-        except Exception:
-            pass
+                elif msg.message == WM_CAPTURECHANGED and self._is_width_resize():
+                    # Qt also gives the capture up inside an ordinary release, with the button
+                    # already up: only a capture taken while it is down cancels the drag (#157)
+                    if int(msg.lParam or 0) != int(self.winId()) and self._left_button_down():
+                        self._cancel_width_resize()
+                        self._sync_pointer()
+        except Exception as e:
+            log_once(f"hud: nativeEvent failed ({type(e).__name__})")
         return False, 0
 
     def enterEvent(self, event) -> None:  # noqa: N802
@@ -5068,7 +4827,9 @@ class HudWindow(QWidget):
 
     def leaveEvent(self, event) -> None:  # noqa: N802
         super().leaveEvent(event)
-        if not self._dragging and self._resize_edge is None:
+        if self._resize_edge is not None:
+            return  # a resize takes the pointer past the edge: no decay until the release (#157)
+        if not self._dragging:
             self.unsetCursor()
         if self._is_cursor_inside():
             return
@@ -5088,15 +4849,7 @@ class HudWindow(QWidget):
 
         edge = self._resize_hit_edge(local_pos)
         if edge is not None:
-            self._resize_edge = edge
-            self._resize_start_local = local_pos
-            self._resize_start_global = global_pos
-            self._resize_start_rect = (
-                int(self.x()),
-                int(self.y()),
-                int(self.width()),
-                int(self.height()),
-            )
+            begin_widget_resize(self, edge, local_pos, global_pos)
             if edge in _RESIZE_CURSORS:
                 self.setCursor(_RESIZE_CURSORS[edge])
             return True
@@ -5121,7 +4874,10 @@ class HudWindow(QWidget):
                 local_pos,
                 global_pos,
             )
-            self._apply_resize_delta(dx, dy)
+            if self._is_width_resize():
+                self._preview_resize(dx, dy)
+            else:
+                self._apply_resize_delta(dx, dy)
             return True
 
         if self._dragging:
@@ -5156,8 +4912,10 @@ class HudWindow(QWidget):
                 local_pos,
                 global_pos,
             )
+            old_pos = self.pos()
             if dx != 0 or dy != 0:
                 self._apply_resize_delta(dx, dy)
+            self._hide_resize_outline()  # after the apply, so it shows the target while cards re-wrap
             self._resize_edge = None
             self._placed = True
             self.hud_state.width = int(self._hud_width)
@@ -5167,8 +4925,10 @@ class HudWindow(QWidget):
                 self.hud_state.x = int(self.x())
                 self.hud_state.y = int(self.y())
             save_hud_state(self.state_path, self.hud_state)
-            self._update_hover_cursor(local_pos)
+            # `local_pos` is from before the HUD moved (a left edge moves it)
+            self._update_hover_cursor(local_pos - (self.pos() - old_pos))
             self._relayout_for_bar_change()
+            self._sync_pointer()
             return True
 
         if self._dragging:
@@ -5216,25 +4976,19 @@ class HudWindow(QWidget):
         return super().eventFilter(watched, event)
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
-        local_pos = event.position().toPoint()
-        global_pos = event.globalPosition().toPoint()
-        if self._handle_mouse_press(local_pos, global_pos, event.button()):
+        if self._handle_mouse_press(event.position().toPoint(), event.globalPosition().toPoint(), event.button()):
             event.accept()
             return
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
-        local_pos = event.position().toPoint()
-        global_pos = event.globalPosition().toPoint()
-        if self._handle_mouse_move(local_pos, global_pos):
+        if self._handle_mouse_move(event.position().toPoint(), event.globalPosition().toPoint()):
             event.accept()
             return
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
-        local_pos = event.position().toPoint()
-        global_pos = event.globalPosition().toPoint()
-        if self._handle_mouse_release(local_pos, global_pos, event.button()):
+        if self._handle_mouse_release(event.position().toPoint(), event.globalPosition().toPoint(), event.button()):
             event.accept()
             return
         super().mouseReleaseEvent(event)

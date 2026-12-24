@@ -14,6 +14,7 @@ from PyQt6.QtGui import QImage
 from PyQt6.QtQuick import QQuickImageProvider
 
 from src.math_render import make_cache_key
+from src.transcript import log_once
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +51,7 @@ class MathImages(QObject):
             try:
                 self._renderer.rendered.connect(self._on_rendered)
             except (AttributeError, RuntimeError):
+                # Best-effort signal wiring; a stub or torn-down renderer may reject connect.
                 pass
 
     @property
@@ -66,6 +68,20 @@ class MathImages(QObject):
             return None
         key_hash = url[len("image://math/"):]
         return self._pinned.get(key_hash)
+
+    def _pin_image(self, key_hash: str, img: QImage, owner_ids) -> bool:
+        """Copy `img` into the pinned cache for `owner_ids`; return False when over budget."""
+        img_bytes = max(1, int(img.sizeInBytes()))
+        if self._pinned_bytes + img_bytes > self.max_pinned_bytes:
+            if not self._logged_limit:
+                self._logged_limit = True
+                logger.warning("pinned math cache bytes exceeded limit %d", self.max_pinned_bytes)
+            return False
+        self._pinned[key_hash] = img.copy()
+        self._pinned_bytes += img_bytes
+        for oid in owner_ids:
+            self._owners.setdefault(oid, set()).add(key_hash)
+        return True
 
     def request(
         self,
@@ -105,15 +121,8 @@ class MathImages(QObject):
             return None
 
         if img is not None and not img.isNull():
-            img_bytes = max(1, int(img.sizeInBytes()))
-            if self._pinned_bytes + img_bytes > self.max_pinned_bytes:
-                if not self._logged_limit:
-                    self._logged_limit = True
-                    logger.warning("pinned math cache bytes exceeded limit %d", self.max_pinned_bytes)
+            if not self._pin_image(key_hash, img, (owner_id,)):
                 return None
-            self._pinned[key_hash] = img.copy()
-            self._pinned_bytes += img_bytes
-            self._owners.setdefault(owner_id, set()).add(key_hash)
             return f"image://math/{key_hash}"
 
         # 4. Miss: remember pending request
@@ -143,25 +152,19 @@ class MathImages(QObject):
         if hasattr(self._renderer, "get"):
             try:
                 img = self._renderer.get(key)
-            except Exception:
+            except Exception as e:
+                log_once(f"overlay.mathimages: renderer.get failed ({type(e).__name__})")
                 img = None
         if img is None and hasattr(self._renderer, "request"):
             try:
                 img = self._renderer.request(source, display, font_px, colour, dpr)
-            except Exception:
+            except Exception as e:
+                log_once(f"overlay.mathimages: renderer.request failed ({type(e).__name__})")
                 img = None
 
         if img is not None and not img.isNull():
-            img_bytes = max(1, int(img.sizeInBytes()))
-            if self._pinned_bytes + img_bytes > self.max_pinned_bytes:
-                if not self._logged_limit:
-                    self._logged_limit = True
-                    logger.warning("pinned math cache bytes exceeded limit %d", self.max_pinned_bytes)
+            if not self._pin_image(key_hash, img, owner_ids):
                 return
-            self._pinned[key_hash] = img.copy()
-            self._pinned_bytes += img_bytes
-            for oid in owner_ids:
-                self._owners.setdefault(oid, set()).add(key_hash)
             self.ready.emit(set(owner_ids))
         else:
             if not (hasattr(self._renderer, "is_failed") and self._renderer.is_failed(key)):
@@ -196,8 +199,8 @@ class MathImageProvider(QQuickImageProvider):
         if math_images is not None:
             try:
                 math_images._provider = self
-            except Exception:
-                pass
+            except Exception as e:
+                log_once(f"overlay.mathimages: provider back-reference failed ({type(e).__name__})")
 
     def requestImage(self, id_str: str, *args: Any) -> Tuple[QImage, QSize]:
         try:
@@ -205,13 +208,14 @@ class MathImageProvider(QQuickImageProvider):
             img = self._math_images.get_pinned(clean_id)
             if img is not None and not img.isNull():
                 return img, QSize(img.width(), img.height())
-        except Exception:
-            pass
+        except Exception as e:
+            log_once(f"overlay.mathimages: requestImage failed ({type(e).__name__})")
         fallback = QImage(1, 1, QImage.Format.Format_ARGB32_Premultiplied)
         fallback.fill(0)
         return fallback, QSize(1, 1)
 
 
+# GUI thread only (read and set in create_math_images during layer setup).
 _logged_renderer_failure = False
 
 

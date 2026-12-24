@@ -9,6 +9,12 @@ and patch versions (`0.Y.Z`) cover fixes.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-24
+
+### Fixed
+
+- Changing the HUD's width no longer freezes the app while you drag. An outline follows the mouse, and the HUD takes the new width once, when you let go; with a long thread there can be one short pause then.
+
 ## [0.2.1] - 2026-12-22
 
 ### Changed

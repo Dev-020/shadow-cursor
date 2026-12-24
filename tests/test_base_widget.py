@@ -1,5 +1,6 @@
 """
 Tests for BaseDashboardWidget chassis (Phase 1, #044).
+# QT_QPA_PLATFORM: offscreen-safe (measured 2026-12-23, 8/8 passed; #151).
 Verifies:
 - Widget initialization, ContentSlot slotting, title & badge updates.
 - Header drag delta math & canvas boundary clamping.

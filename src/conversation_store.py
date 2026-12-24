@@ -21,7 +21,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 from src import config as app_config
 from src.config import HISTORY_CONFIG, HistoryConfig
@@ -533,16 +533,7 @@ def exchanges(
                 [*unique_exchange_ids, *ROLES],
             ).fetchall()
 
-            for erow in entry_rows:
-                ex = exchange_map.get(erow["exchange_id"])
-                if ex is None:
-                    continue
-                entry = _row_to_entry(erow)
-                if entry.kind == "prompt" and ex.prompt is None:
-                    ex.prompt = entry
-                else:
-                    ex.entries.append(entry)
-
+            _attach_entries(entry_rows, exchange_map, lambda erow: erow["exchange_id"])
             return list(exchange_map.values())
 
     where_clauses: list[str] = []
@@ -604,18 +595,25 @@ def exchanges(
             [*unique_session_ids, *unique_exchange_ids],
         ).fetchall()
 
-        for erow in entry_rows:
-            key = (erow["session_id"], erow["exchange_id"])
-            ex = exchange_map.get(key)
-            if ex is None:
-                continue
-            entry = _row_to_entry(erow)
-            if entry.kind == "prompt" and ex.prompt is None:
-                ex.prompt = entry
-            else:
-                ex.entries.append(entry)
-
+        _attach_entries(entry_rows, exchange_map, lambda erow: (erow["session_id"], erow["exchange_id"]))
         return list(exchange_map.values())
+
+
+def _attach_entries(
+    entry_rows: list[sqlite3.Row],
+    exchange_map: dict[Any, Exchange],
+    key_fn: Callable[[sqlite3.Row], Any],
+) -> None:
+    """Attach entry rows to their corresponding Exchange objects in place."""
+    for erow in entry_rows:
+        ex = exchange_map.get(key_fn(erow))
+        if ex is None:
+            continue
+        entry = _row_to_entry(erow)
+        if entry.kind == "prompt" and ex.prompt is None:
+            ex.prompt = entry
+        else:
+            ex.entries.append(entry)
 
 
 def _insert_imported_exchange(

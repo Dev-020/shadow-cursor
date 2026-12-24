@@ -38,6 +38,7 @@ from PyQt6.QtGui import (
 from PyQt6.QtWidgets import QApplication, QMainWindow, QWidget
 
 from src.command_limiter import OverlayCommandLimiter
+from src.transcript import log_once
 from src.config import ANIMATION_CONFIG, VISUAL_CONFIG
 from src.theme import (
     BORDER_WIDTH_HAIRLINE,
@@ -210,6 +211,7 @@ class RateLimitedErrorLogger:
             self._suppressed[key] = self._suppressed.get(key, 0) + 1
 
 
+# GUI thread only (called from overlay error handling on the Qt event loop).
 _error_logger = RateLimitedErrorLogger()
 
 
@@ -285,20 +287,19 @@ class DrawingsWindow(QWidget):
         finally:
             painter.end()
 
+    @staticmethod
+    def _unpack_drawing(obj: Any, default_color: str) -> Tuple[Any, str, str, bool]:
+        if hasattr(obj, "geometry") and hasattr(obj, "props"):
+            return obj.geometry, obj.props.get("label", ""), obj.props.get("color", default_color), True
+        return obj, getattr(obj, "label", ""), getattr(obj, "color", default_color), False
+
     def _draw_marker(self, painter: QPainter, marker: Any):
         """Draws a persistent pin marker with mini label."""
         painter.save()
         try:
-            if hasattr(marker, "geometry") and hasattr(marker, "props"):
-                x = float(marker.geometry.get("x", 0))
-                y = float(marker.geometry.get("y", 0))
-                label = marker.props.get("label", "")
-                color_val = marker.props.get("color", COLOR_DRAWING_POINTER)
-            else:
-                x = float(getattr(marker, "x", 0))
-                y = float(getattr(marker, "y", 0))
-                label = getattr(marker, "label", "")
-                color_val = getattr(marker, "color", COLOR_DRAWING_POINTER)
+            src, label, color_val, is_store = self._unpack_drawing(marker, COLOR_DRAWING_POINTER)
+            x = float(src.get("x", 0) if is_store else getattr(src, "x", 0))
+            y = float(src.get("y", 0) if is_store else getattr(src, "y", 0))
 
             color = _qcolor_with_alpha(color_val)
 
@@ -333,20 +334,11 @@ class DrawingsWindow(QWidget):
         """Draws a rounded box around an area with a small label chip above it."""
         painter.save()
         try:
-            if hasattr(region, "geometry") and hasattr(region, "props"):
-                x = float(region.geometry.get("x", 0))
-                y = float(region.geometry.get("y", 0))
-                w = float(region.geometry.get("w", 0))
-                h = float(region.geometry.get("h", 0))
-                label = region.props.get("label", "")
-                color_val = region.props.get("color", VISUAL_CONFIG.highlight_color)
-            else:
-                x = float(getattr(region, "x", 0))
-                y = float(getattr(region, "y", 0))
-                w = float(getattr(region, "w", 0))
-                h = float(getattr(region, "h", 0))
-                label = getattr(region, "label", "")
-                color_val = getattr(region, "color", VISUAL_CONFIG.highlight_color)
+            src, label, color_val, is_store = self._unpack_drawing(region, VISUAL_CONFIG.highlight_color)
+            x = float(src.get("x", 0) if is_store else getattr(src, "x", 0))
+            y = float(src.get("y", 0) if is_store else getattr(src, "y", 0))
+            w = float(src.get("w", 0) if is_store else getattr(src, "w", 0))
+            h = float(src.get("h", 0) if is_store else getattr(src, "h", 0))
 
             color = _qcolor_with_alpha(color_val)
             rect = QRectF(x, y, w, h)
@@ -572,8 +564,8 @@ class OverlayWindow(QMainWindow):
                         layer.setVisible(False)
                         if hasattr(layer, "deleteLater") and callable(layer.deleteLater):
                             layer.deleteLater()
-                    except Exception:
-                        pass
+                    except Exception as cleanup_err:
+                        log_once(f"overlay: _mirror_layers cleanup failed ({type(cleanup_err).__name__})")
                 self.drawing_engine = "widgets"
                 if getattr(self, "_widgets_drawings", None) is not None:
                     self.drawings = self._widgets_drawings
@@ -622,11 +614,13 @@ class OverlayWindow(QMainWindow):
             try:
                 drawings.close()
             except Exception:
+                # Best-effort teardown on close; the window may already be destroyed.
                 pass
         if widgets_drawings is not None and widgets_drawings is not drawings and widgets_drawings is not deleted:
             try:
                 widgets_drawings.close()
             except Exception:
+                # Best-effort teardown on close; the window may already be destroyed.
                 pass
         super().closeEvent(event)
 
@@ -669,12 +663,14 @@ class OverlayWindow(QMainWindow):
         try:
             action = cmd.get("action") if isinstance(cmd, dict) else type(cmd).__name__
         except Exception:
+            # Best-effort action name for rate-limited error logging below.
             pass
         owner_name = "?"
         try:
             o = owner_of(cmd)
             owner_name = o.value if hasattr(o, "value") else str(o)
         except Exception:
+            # Best-effort owner name for rate-limited error logging below.
             pass
         try:
             owner = owner_of(cmd)
@@ -949,37 +945,93 @@ class OverlayWindow(QMainWindow):
         else:
             self._draw_idle_pointer(painter, x, y, angle_deg, scale)
 
-    def _draw_idle_pointer(self, painter: QPainter, x: float, y: float, angle_deg: float, scale: float):
-        """Standard 24px chevron with Nocturne dark fill and crisp light border."""
-        size = VISUAL_CONFIG.cursor_size
+    _RUN_ACTIVE_GLOW = (
+        (COLOR_ACCENT_WASH, 12.0),
+        (COLOR_ACCENT_TINT_STRONG, 6.5),
+        (COLOR_ACCENT_LINE, 3.0),
+    )
+    _APPROVAL_GLOW = (
+        (COLOR_STATUS_ALERT_TINT, 12.0),
+        (COLOR_STATUS_ALERT_LINE, 6.0),
+    )
+    _cached_pointer_poly: Optional[Tuple[float, QPolygonF]] = None
+
+    @classmethod
+    def _pointer_polygon(cls, size: float) -> QPolygonF:
+        cached = cls._cached_pointer_poly
+        if cached is not None and cached[0] == size:
+            return cached[1]
         poly = QPolygonF([
             QPointF(0, 0),                       # Tip
             QPointF(-size, -size * 0.42),        # Top wing
             QPointF(-size * 0.68, 0),            # Inner notch
             QPointF(-size, size * 0.42),         # Bottom wing
         ])
+        cls._cached_pointer_poly = (size, poly)
+        return poly
 
-        # 1. Drop shadow (+2, +3)
+    def _draw_pointer_chevron(
+        self,
+        painter: QPainter,
+        x: float,
+        y: float,
+        angle_deg: float,
+        scale: float,
+        *,
+        shadow_color: str,
+        rim_color: str,
+        glow: Tuple[Tuple[str, float], ...] = (),
+        glow_scale: float = 1.0,
+    ) -> None:
+        poly = self._pointer_polygon(VISUAL_CONFIG.cursor_size)
+
+        # 1. Optional bloom rings behind the pointer
+        if glow:
+            painter.save()
+            painter.translate(x, y)
+            painter.rotate(angle_deg)
+            painter.scale(scale, scale)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            for color_hex, width in glow:
+                painter.setPen(QPen(
+                    _qcolor_with_alpha(color_hex, scale=glow_scale),
+                    width,
+                    Qt.PenStyle.SolidLine,
+                    Qt.PenCapStyle.RoundCap,
+                    Qt.PenJoinStyle.RoundJoin,
+                ))
+                painter.drawPolygon(poly)
+            painter.restore()
+
+        # 2. Drop shadow (+2, +3)
         painter.save()
         painter.translate(x + 2, y + 3)
         painter.rotate(angle_deg)
         painter.scale(scale, scale)
-        painter.setBrush(QBrush(_qcolor_with_alpha(SHADOW_LG[1].color)))
+        painter.setBrush(QBrush(_qcolor_with_alpha(shadow_color)))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.drawPolygon(poly)
         painter.restore()
 
-        # 2. Main pointer: Nocturne dark fill + crisp neutral border
+        # 3. Main pointer: Nocturne dark fill + rim
         painter.save()
         painter.translate(x, y)
         painter.rotate(angle_deg)
         painter.scale(scale, scale)
         painter.setBrush(QBrush(_qcolor_with_alpha(COLOR_POINTER_FILL)))
-        pen = QPen(_qcolor_with_alpha(COLOR_POINTER_EDGE), 1.5)
+        pen = QPen(_qcolor_with_alpha(rim_color), 1.5)
         pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
         painter.setPen(pen)
         painter.drawPolygon(poly)
         painter.restore()
+
+    def _draw_idle_pointer(self, painter: QPainter, x: float, y: float, angle_deg: float, scale: float):
+        """Standard 24px chevron with Nocturne dark fill and crisp light border."""
+        self._draw_pointer_chevron(
+            painter, x, y, angle_deg, scale,
+            shadow_color=SHADOW_LG[1].color,
+            rim_color=COLOR_POINTER_EDGE,
+        )
 
     def _draw_thinking_spinner(self, painter: QPainter, x: float, y: float, scale: float):
         """30px rotating arc spinner with elapsed seconds centered inside (#043)."""
@@ -1026,97 +1078,24 @@ class OverlayWindow(QMainWindow):
 
     def _draw_run_active_pointer(self, painter: QPainter, x: float, y: float, angle_deg: float, scale: float):
         """Steady 14px accent glow bloom held for the background run (#043)."""
-        size = VISUAL_CONFIG.cursor_size
-        poly = QPolygonF([
-            QPointF(0, 0),
-            QPointF(-size, -size * 0.42),
-            QPointF(-size * 0.68, 0),
-            QPointF(-size, size * 0.42),
-        ])
-
-        # 1. Steady 14px accent bloom
-        painter.save()
-        painter.translate(x, y)
-        painter.rotate(angle_deg)
-        painter.scale(scale, scale)
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(QPen(_qcolor_with_alpha(COLOR_ACCENT_WASH), 12.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-        painter.drawPolygon(poly)
-        painter.setPen(QPen(_qcolor_with_alpha(COLOR_ACCENT_TINT_STRONG), 6.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-        painter.drawPolygon(poly)
-        painter.setPen(QPen(_qcolor_with_alpha(COLOR_ACCENT_LINE), 3.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-        painter.drawPolygon(poly)
-        painter.restore()
-
-        # 2. Drop shadow
-        painter.save()
-        painter.translate(x + 2, y + 3)
-        painter.rotate(angle_deg)
-        painter.scale(scale, scale)
-        painter.setBrush(QBrush(_qcolor_with_alpha(SHADOW_MD[1].color)))
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.drawPolygon(poly)
-        painter.restore()
-
-        # 3. Main pointer with accent rim
-        painter.save()
-        painter.translate(x, y)
-        painter.rotate(angle_deg)
-        painter.scale(scale, scale)
-        painter.setBrush(QBrush(_qcolor_with_alpha(COLOR_POINTER_FILL)))
-        pen = QPen(_qcolor_with_alpha(COLOR_ACCENT_STRONG), 1.5)
-        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-        painter.setPen(pen)
-        painter.drawPolygon(poly)
-        painter.restore()
+        self._draw_pointer_chevron(
+            painter, x, y, angle_deg, scale,
+            shadow_color=SHADOW_MD[1].color,
+            rim_color=COLOR_ACCENT_STRONG,
+            glow=self._RUN_ACTIVE_GLOW,
+        )
 
     def _draw_approval_waiting_pointer(self, painter: QPainter, x: float, y: float, angle_deg: float, scale: float):
         """Coral bloom and breathing badge when approval blocks a run (#043)."""
-        size = VISUAL_CONFIG.cursor_size
-        poly = QPolygonF([
-            QPointF(0, 0),
-            QPointF(-size, -size * 0.42),
-            QPointF(-size * 0.68, 0),
-            QPointF(-size, size * 0.42),
-        ])
-
         alpha_factor = 0.45 + 0.55 * (0.5 + 0.5 * math.sin(self.breathe_phase))
-
-        # 1. Coral bloom around pointer
-        painter.save()
-        painter.translate(x, y)
-        painter.rotate(angle_deg)
-        painter.scale(scale, scale)
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(QPen(_qcolor_with_alpha(COLOR_STATUS_ALERT_TINT, scale=alpha_factor), 12.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-        painter.drawPolygon(poly)
-        painter.setPen(QPen(_qcolor_with_alpha(COLOR_STATUS_ALERT_LINE, scale=alpha_factor), 6.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-        painter.drawPolygon(poly)
-        painter.restore()
-
-        # 2. Drop shadow
-        painter.save()
-        painter.translate(x + 2, y + 3)
-        painter.rotate(angle_deg)
-        painter.scale(scale, scale)
-        painter.setBrush(QBrush(_qcolor_with_alpha(SHADOW_MD[1].color)))
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.drawPolygon(poly)
-        painter.restore()
-
-        # 3. Chevron with coral rim
-        painter.save()
-        painter.translate(x, y)
-        painter.rotate(angle_deg)
-        painter.scale(scale, scale)
-        painter.setBrush(QBrush(_qcolor_with_alpha(COLOR_POINTER_FILL)))
-        pen = QPen(_qcolor_with_alpha(COLOR_STATUS_ALERT_TEXT), 1.5)
-        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-        painter.setPen(pen)
-        painter.drawPolygon(poly)
-        painter.restore()
-
-        # 4. Breathing pill badge riding the pointer
+        self._draw_pointer_chevron(
+            painter, x, y, angle_deg, scale,
+            shadow_color=SHADOW_MD[1].color,
+            rim_color=COLOR_STATUS_ALERT_TEXT,
+            glow=self._APPROVAL_GLOW,
+            glow_scale=alpha_factor,
+        )
+        # Breathing pill badge riding the pointer
         self._draw_approval_badge(painter, x, y, alpha_factor)
 
     def _draw_approval_badge(self, painter: QPainter, x: float, y: float, alpha_factor: float):

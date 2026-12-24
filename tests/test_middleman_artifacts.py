@@ -890,18 +890,20 @@ def test_open_artifact_quicklook_success(monkeypatch, tmp_path):
     assert call["creationflags"] == flags
 
 
-@pytest.mark.medium
-def test_open_artifact_command_not_found_falls_back_to_default_app(monkeypatch, tmp_path):
-    """Command not found -> falls back to os.startfile on the source -> 'default_app'."""
+def _setup_open_doc(monkeypatch, tmp_path, which_result=None):
     monkeypatch.setattr(MIDDLEMAN_CONFIG, "artifacts_dir", str(tmp_path))
     doc_path = tmp_path / "v1.md"
     doc_path.write_text("content", encoding="utf-8")
-
-    monkeypatch.setattr(artifacts_module.shutil, "which", lambda cmd: None)
-
+    monkeypatch.setattr(artifacts_module.shutil, "which", lambda cmd: which_result)
     opened = []
     monkeypatch.setattr(os, "startfile", lambda p: opened.append(p), raising=False)
+    return doc_path, opened
 
+
+@pytest.mark.medium
+def test_open_artifact_command_not_found_falls_back_to_default_app(monkeypatch, tmp_path):
+    """Command not found -> falls back to os.startfile on the source -> 'default_app'."""
+    doc_path, opened = _setup_open_doc(monkeypatch, tmp_path, which_result=None)
     result = open_artifact(doc_path)
     assert result["status"] == "default_app"
     assert result["path"] == str(doc_path)
@@ -936,20 +938,13 @@ def test_open_artifact_preview_resolves_to_source_file_on_fallback(monkeypatch, 
 @pytest.mark.medium
 def test_open_artifact_nonzero_exit_falls_back_to_default_app(monkeypatch, tmp_path):
     """Quicklook exiting non-zero -> falls back to os.startfile -> 'default_app'."""
-    monkeypatch.setattr(MIDDLEMAN_CONFIG, "artifacts_dir", str(tmp_path))
-    doc_path = tmp_path / "v1.md"
-    doc_path.write_text("content", encoding="utf-8")
-
-    monkeypatch.setattr(artifacts_module.shutil, "which", lambda cmd: r"C:\tools\ql.cmd")
+    doc_path, opened = _setup_open_doc(monkeypatch, tmp_path, which_result=r"C:\tools\ql.cmd")
 
     class FailingProc:
         def wait(self, timeout=None):
             return 1
 
     monkeypatch.setattr(subprocess, "Popen", lambda cmd, shell=False, creationflags=0: FailingProc())
-
-    opened = []
-    monkeypatch.setattr(os, "startfile", lambda p: opened.append(p), raising=False)
 
     result = open_artifact(doc_path)
     assert result["status"] == "default_app"
@@ -1317,3 +1312,199 @@ def test_save_version(tmp_path):
     assert res["ok"] is False
     assert "reason" in res
     assert res["title"] == "Doc 2"
+
+
+# ---------------------------------------------------------------------------
+# F14 failure-path tests (before refactor)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.medium
+def test_create_figure_title_validation(tmp_path):
+    """create_figure enforces the same title checks as create."""
+    store = ArtifactStore(tmp_path / "artifacts", runs_root=tmp_path)
+    spec = {"x": {"min": -1, "max": 1}, "functions": [{"expr": "x"}]}
+
+    with pytest.raises(ArtifactRefusal, match="Title must be a string"):
+        store.create_figure(123, spec, exchange_id="ex", session_id="s", _drawer=_fake_draw)
+    with pytest.raises(ArtifactRefusal, match="single line"):
+        store.create_figure("Bad\nTitle", spec, exchange_id="ex", session_id="s", _drawer=_fake_draw)
+    with pytest.raises(ArtifactRefusal, match="Title length"):
+        store.create_figure("   ", spec, exchange_id="ex", session_id="s", _drawer=_fake_draw)
+    with pytest.raises(ArtifactRefusal, match="Title length"):
+        store.create_figure("A" * 121, spec, exchange_id="ex", session_id="s", _drawer=_fake_draw)
+
+
+@pytest.mark.medium
+def test_update_content_validation(tmp_path):
+    """update enforces the same content checks as create."""
+    store = ArtifactStore(tmp_path / "artifacts", runs_root=tmp_path)
+    rec = store.create("Doc", "v1", exchange_id="ex", session_id="s")
+
+    with pytest.raises(ArtifactRefusal, match="Content must be a string"):
+        store.update(rec.artifact_id, 42, exchange_id="ex", session_id="s")
+    with pytest.raises(ArtifactRefusal, match="Content length"):
+        store.update(rec.artifact_id, "", exchange_id="ex", session_id="s")
+    with pytest.raises(ArtifactRefusal, match="Content length"):
+        store.update(rec.artifact_id, "X" * 200_001, exchange_id="ex", session_id="s")
+
+
+@pytest.mark.medium
+def test_create_figure_daily_cap_refused(tmp_path):
+    """create_figure enforces the daily artifact cap."""
+    config = MiddlemanConfig(artifact_daily_cap=1)
+    store = ArtifactStore(tmp_path / "artifacts", runs_root=tmp_path, config=config)
+    spec = {"x": {"min": -1, "max": 1}, "functions": [{"expr": "x"}]}
+
+    store.create_figure("Fig 1", spec, exchange_id="ex", session_id="s", _drawer=_fake_draw)
+    with pytest.raises(ArtifactRefusal, match="Daily limit"):
+        store.create_figure("Fig 2", spec, exchange_id="ex", session_id="s", _drawer=_fake_draw)
+
+
+@pytest.mark.medium
+def test_update_figure_validation_caps_and_failed_draw(tmp_path):
+    """update_figure validates spec, unknown id, version cap, and cleans up failed draws."""
+    store = ArtifactStore(tmp_path / "artifacts", runs_root=tmp_path)
+    spec = {"x": {"min": -1, "max": 1}, "functions": [{"expr": "x"}]}
+    fig = store.create_figure("Fig", spec, exchange_id="ex", session_id="s", _drawer=_fake_draw)
+
+    with pytest.raises(ArtifactRefusal, match="spec must be an object"):
+        store.update_figure(fig.artifact_id, "not-a-dict", exchange_id="ex", session_id="s", _drawer=_fake_draw)
+    with pytest.raises(ArtifactRefusal, match="x: min must be less than max"):
+        store.update_figure(fig.artifact_id, {"x": {"min": 1, "max": -1}}, exchange_id="ex", session_id="s", _drawer=_fake_draw)
+    with pytest.raises(ArtifactRefusal, match="Unknown artifact id"):
+        store.update_figure("no-such-id", spec, exchange_id="ex", session_id="s", _drawer=_fake_draw)
+
+    def failing_draw(s, png_path, thumb_path):
+        Path(png_path).write_bytes(b"partial-png")
+        Path(thumb_path).write_bytes(b"partial-thumb")
+        return {"ok": False, "field": "drawing", "reason": "boom"}
+
+    with pytest.raises(ArtifactRefusal, match="drawing: boom"):
+        store.update_figure(fig.artifact_id, spec, exchange_id="ex", session_id="s", _drawer=failing_draw)
+
+    folder = Path(fig.path).parent
+    assert sorted(p.name for p in folder.iterdir()) == ["v1.json", "v1.png", "v1.thumb.png"]
+    assert len(store.versions(fig.artifact_id)) == 1
+
+    with ledger.write_txn(tmp_path) as conn:
+        conn.execute("UPDATE artifacts SET version = 50 WHERE artifact_id = ?", (fig.artifact_id,))
+    with pytest.raises(ArtifactRefusal, match="maximum version limit"):
+        store.update_figure(fig.artifact_id, spec, exchange_id="ex", session_id="s", _drawer=_fake_draw)
+
+
+@pytest.mark.medium
+def test_atomic_write_failure_cleans_up_temp_file(tmp_path, monkeypatch):
+    """If os.replace fails during text writes, the temp file is unlinked and no target is created."""
+    store = ArtifactStore(tmp_path / "artifacts", runs_root=tmp_path)
+    rec = store.create("Doc", "v1", exchange_id="ex", session_id="s")
+
+    # Monkeypatch os.replace because simulating a filesystem rename failure requires intercepting it.
+    def fail_replace(src, dst):
+        raise OSError("replace failed")
+
+    monkeypatch.setattr(os, "replace", fail_replace)
+
+    with pytest.raises(OSError, match="replace failed"):
+        store.create("Fail Doc", "body", exchange_id="ex", session_id="s")
+    with pytest.raises(OSError, match="replace failed"):
+        store.update(rec.artifact_id, "v2", exchange_id="ex", session_id="s")
+    with pytest.raises(OSError, match="replace failed"):
+        store.write_preview(rec.artifact_id, version=1)
+
+    doc_folder = Path(rec.path).parent
+    assert sorted(p.name for p in doc_folder.iterdir()) == [".preview", "v1.md"]
+    assert list((doc_folder / ".preview").iterdir()) == []
+    # Only the original artifact folder should exist under today's directory
+    assert len(list(store.folder.rglob("*.md"))) == 1
+    assert len(list(store.folder.rglob("tmp*"))) == 0
+
+
+@pytest.mark.medium
+def test_figure_json_write_failure_cleans_up_rendered_files(tmp_path, monkeypatch):
+    """If writing vN.json fails, temp JSON and newly replaced PNG/thumb files are removed."""
+    store = ArtifactStore(tmp_path / "artifacts", runs_root=tmp_path)
+    spec = {"x": {"min": -1, "max": 1}, "functions": [{"expr": "x"}]}
+    fig = store.create_figure("Existing Fig", spec, exchange_id="ex", session_id="s", _drawer=_fake_draw)
+    real_replace = os.replace
+
+    # Intercept only the .json rename to simulate a failure after PNG/thumb are moved into place.
+    def fail_json_replace(src, dst):
+        if str(dst).endswith(".json"):
+            raise OSError("json replace failed")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", fail_json_replace)
+
+    with pytest.raises(OSError, match="json replace failed"):
+        store.create_figure("New Fig", spec, exchange_id="ex", session_id="s", _drawer=_fake_draw)
+    with pytest.raises(OSError, match="json replace failed"):
+        store.update_figure(fig.artifact_id, spec, exchange_id="ex", session_id="s", _drawer=_fake_draw)
+
+    fig_folder = Path(fig.path).parent
+    assert sorted(p.name for p in fig_folder.iterdir()) == ["v1.json", "v1.png", "v1.thumb.png"]
+    assert len(store.list()) == 1
+    assert len(list(store.folder.rglob("tmp*"))) == 0
+    assert sorted(p.name for p in store.folder.rglob("*.*")) == ["v1.json", "v1.png", "v1.thumb.png"]
+
+
+@pytest.mark.medium
+def test_ledger_insert_failure_rolls_back_files(tmp_path, monkeypatch):
+    """If the ledger INSERT raises, create/update/create_figure/update_figure remove written files."""
+    store = ArtifactStore(tmp_path / "artifacts", runs_root=tmp_path)
+    spec = {"x": {"min": -1, "max": 1}, "functions": [{"expr": "x"}]}
+    doc = store.create("Doc", "v1", exchange_id="ex", session_id="s")
+    fig = store.create_figure("Fig", spec, exchange_id="ex", session_id="s", _drawer=_fake_draw)
+
+    # Monkeypatch write_txn to simulate a database failure after files are written to disk.
+    def fail_write_txn(runs_root=None):
+        raise sqlite3.OperationalError("database locked")
+
+    monkeypatch.setattr(ledger, "write_txn", fail_write_txn)
+
+    with pytest.raises(sqlite3.OperationalError, match="database locked"):
+        store.create("New Doc", "body", exchange_id="ex", session_id="s")
+    with pytest.raises(sqlite3.OperationalError, match="database locked"):
+        store.update(doc.artifact_id, "v2", exchange_id="ex", session_id="s")
+    with pytest.raises(sqlite3.OperationalError, match="database locked"):
+        store.create_figure("New Fig", spec, exchange_id="ex", session_id="s", _drawer=_fake_draw)
+    with pytest.raises(sqlite3.OperationalError, match="database locked"):
+        store.update_figure(fig.artifact_id, spec, exchange_id="ex", session_id="s", _drawer=_fake_draw)
+
+    assert sorted(p.name for p in Path(doc.path).parent.iterdir()) == [".preview", "v1.md"]
+    assert sorted(p.name for p in Path(fig.path).parent.iterdir()) == ["v1.json", "v1.png", "v1.thumb.png"]
+    assert sorted(p.name for p in store.folder.rglob("*.*") if p.is_file()) == [
+        "v1.json", "v1.md", "v1.png", "v1.thumb.png"
+    ]
+
+
+@pytest.mark.medium
+def test_figure_json_dumps_failure_rolls_back_rendered_files(tmp_path, monkeypatch):
+    """If json.dumps(spec) raises in create_figure or update_figure, PNG and thumb are removed."""
+    store = ArtifactStore(tmp_path / "artifacts", runs_root=tmp_path)
+    spec = {"x": {"min": -1, "max": 1}, "functions": [{"expr": "x"}]}
+    fig = store.create_figure("Existing Fig", spec, exchange_id="ex", session_id="s", _drawer=_fake_draw)
+
+    real_dumps = artifacts_module.json.dumps
+
+    # Monkeypatch json.dumps (only indent=2, used when writing vN.json) so check_spec passes
+    # and the failure happens inside _render_figure_files after PNG/thumb are replaced.
+    def fail_dumps(*args, **kwargs):
+        if kwargs.get("indent") == 2:
+            raise TypeError("Object is not JSON serializable")
+        return real_dumps(*args, **kwargs)
+
+    monkeypatch.setattr(artifacts_module.json, "dumps", fail_dumps)
+
+    with pytest.raises(TypeError, match="not JSON serializable"):
+        store.create_figure("New Fig", spec, exchange_id="ex", session_id="s", _drawer=_fake_draw)
+    with pytest.raises(TypeError, match="not JSON serializable"):
+        store.update_figure(fig.artifact_id, spec, exchange_id="ex", session_id="s", _drawer=_fake_draw)
+
+    fig_folder = Path(fig.path).parent
+    assert sorted(p.name for p in fig_folder.iterdir()) == ["v1.json", "v1.png", "v1.thumb.png"]
+    assert len(store.list()) == 1
+    assert sorted(p.name for p in store.folder.rglob("*.*") if p.is_file()) == [
+        "v1.json", "v1.png", "v1.thumb.png"
+    ]
+

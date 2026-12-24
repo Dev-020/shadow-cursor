@@ -543,9 +543,10 @@ def test_main_wires_the_host_into_the_bridge_the_bar_and_the_dashboard(fake_app)
     assert state.rec.events.index("configure_logging") < state.rec.events.index("overlay")
     host = state.host
     assert host is not None
+    assert set(state.bridge_kwargs) == {"tools", "middleman_tools"}
     assert state.bridge_kwargs["tools"] is host.tools
     assert state.bridge_kwargs["middleman_tools"] is None
-    assert isinstance(state.bridge_kwargs["bridge_token"], str) and state.bridge_kwargs["bridge_token"]
+    assert "bridge_token" not in state.bridge_kwargs  # #159 F9: created inside run_bridge_server after binding
     assert state.prompt_bar.run_host is host
     assert state.prompt_bar.recorder is not None and state.prompt_bar.recorder.store is state.store
     assert state.conversations is not None
@@ -656,9 +657,10 @@ def test_main_with_demo_builds_none_of_it(fake_app):
     state = fake_app(["--demo"])
     assert state.host is None
     assert not [e for e in state.rec.events if e in ("scheduler", "tools", "host")]
+    assert set(state.bridge_kwargs) == {"tools", "middleman_tools"}
     assert state.bridge_kwargs["tools"] is None
     assert state.bridge_kwargs["middleman_tools"] is None
-    assert isinstance(state.bridge_kwargs["bridge_token"], str) and state.bridge_kwargs["bridge_token"]
+    assert "bridge_token" not in state.bridge_kwargs  # #159 F9: created inside run_bridge_server after binding
     assert state.prompt_bar.run_host is None
     assert state.prompt_bar.recorder is not None and state.prompt_bar.recorder.store is state.store
     assert state.conversations is not None and state.conversations.runs_root is None
@@ -683,9 +685,10 @@ def test_main_still_starts_the_frontline_when_the_host_fails_to_build(fake_app, 
     state = fake_app([], fail_at="host")
     assert state.host is None
     assert "Orchestration unavailable" in capsys.readouterr().out
+    assert set(state.bridge_kwargs) == {"tools", "middleman_tools"}
     assert state.bridge_kwargs["tools"] is None
     assert state.bridge_kwargs["middleman_tools"] is None
-    assert isinstance(state.bridge_kwargs["bridge_token"], str) and state.bridge_kwargs["bridge_token"]
+    assert "bridge_token" not in state.bridge_kwargs  # #159 F9: created inside run_bridge_server after binding
     assert state.prompt_bar is not None and state.prompt_bar.run_host is None
     assert state.dashboard is not None and state.dashboard.run_host is None
     assert "tools.shutdown" in state.rec.events and "scheduler.shutdown" in state.rec.events

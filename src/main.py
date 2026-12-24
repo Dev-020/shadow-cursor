@@ -55,7 +55,7 @@ from src.config import BRIDGE_CONFIG, CAPTURE_CONFIG, DASHBOARD_CONFIG, ENGINE_C
 from src.win32_window import enable_dpi_awareness
 from src.app_identity import install_app_identity, write_app_icon
 from src.overlay.window import OverlayWindow
-from src.bridge import init_bridge_token, run_bridge_server
+from src.bridge import run_bridge_server
 from src.cli_session import EnginePool
 from src.conversation import Conversations
 from src.conversation_store import ConversationStore
@@ -581,12 +581,12 @@ def main():
     # first request, and handed to the middle-man's host below (step 6).
     middleman_tools = build_middleman_tools(args.demo)
 
-    # 3. Start the FastAPI bridge in a daemon thread, with the agents' tools when there are any
-    bridge_token = init_bridge_token()
+    # 3. Start the FastAPI bridge in a daemon thread, with the agents' tools when there are any.
+    # The bridge creates and writes its token only after binding the port (#159 F9).
     server_thread = threading.Thread(
         target=run_bridge_server,
         args=(command_queue, BRIDGE_CONFIG.host, BRIDGE_CONFIG.port),
-        kwargs={"tools": run_host.tools if run_host is not None else None, "middleman_tools": middleman_tools, "bridge_token": bridge_token},
+        kwargs={"tools": run_host.tools if run_host is not None else None, "middleman_tools": middleman_tools},
         daemon=True,
         name="ShadowCursorBridgeThread"
     )

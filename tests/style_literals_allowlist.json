@@ -1,0 +1,3276 @@
+{
+  "version": 1,
+  "notes": "Baseline of style literals in src/ UI files matching M7 patterns that contain an actual literal value (excluding src/theme.py and src/overlay/drawing/qml/Theme.qml). Keyed by file -> value -> {category, count, reason}. Shrinks as #136 migrates literals to tokens.",
+  "files": {
+    "src/artifacts_widget.py": {
+      "#e9e9ed": {
+        "category": "colour",
+        "count": 4,
+        "reason": "not yet migrated"
+      },
+      "#ffffff": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 4px": {
+        "category": "radius",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(233, 233, 237, 0.16)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "font-size: 10pt": {
+        "category": "typography",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "font-size: 11pt": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "font-size: 8.5pt": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "font-size: 8pt": {
+        "category": "typography",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "font-size: 9.5pt": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "font-size: 9pt": {
+        "category": "typography",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "font-weight: bold": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "padding-top: 6px": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "padding: 2px": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "padding: 4px 12px": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.2)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.08)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.1)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.12)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.14)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.16)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.5)": {
+        "category": "colour",
+        "count": 4,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.7)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.8)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(0, 8, 0, 0)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(10, 10, 10, 10)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(4, 4, 4, 4)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedSize(22, 22)": {
+        "category": "dimension",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "setFixedWidth(200)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(10)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(2)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(4)": {
+        "category": "spacing",
+        "count": 2,
+        "reason": "not yet migrated"
+      }
+    },
+    "src/base_widget.py": {
+      "#9184d9": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "#d2cefd": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "#dc7f74": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "#e9e9ed": {
+        "category": "colour",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "#ffffff": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QColor(233, 233, 237, 70)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QColor(233, 233, 237, 95)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QPen(QColor(233, 233, 237, 70)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QPen(border_color, 1.0)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 4px": {
+        "category": "radius",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 6px": {
+        "category": "radius",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 8px": {
+        "category": "radius",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(145, 132, 217, 0.32)": {
+        "category": "border",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(233, 233, 237, 0.16)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "font-family: 'Segoe UI'": {
+        "category": "typography",
+        "count": 6,
+        "reason": "not yet migrated"
+      },
+      "font-size: 10.5pt": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "font-size: 11pt": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "font-size: 8.5pt": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "font-size: 9.5pt": {
+        "category": "typography",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "font-size: 9pt": {
+        "category": "typography",
+        "count": 4,
+        "reason": "not yet migrated"
+      },
+      "font-weight: 500": {
+        "category": "typography",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "font-weight: 600": {
+        "category": "typography",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "font-weight: bold": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "padding: 1px 7px": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "padding: 5px 12px": {
+        "category": "spacing",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.18)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.28)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.32)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(220, 127, 116, 0.35)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.08)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.12)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.14)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.16)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.55)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.7)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(0, 4, 0, 0)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(1, 1, 1, 1)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(10, 4, 10, 4)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(12, 6, 12, 12)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedHeight(38)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedSize(14, 20)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedSize(22, 22)": {
+        "category": "dimension",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "setMaximumHeight(16777215)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(10)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(4)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(8)": {
+        "category": "spacing",
+        "count": 2,
+        "reason": "not yet migrated"
+      }
+    },
+    "src/chat_widget.py": {
+      "#151626": {
+        "category": "colour",
+        "count": 4,
+        "reason": "not yet migrated"
+      },
+      "#7b6cc4": {
+        "category": "colour",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "#7fc39a": {
+        "category": "colour",
+        "count": 8,
+        "reason": "not yet migrated"
+      },
+      "#8b8f9a": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "#9184d9": {
+        "category": "colour",
+        "count": 6,
+        "reason": "not yet migrated"
+      },
+      "#d2cefd": {
+        "category": "colour",
+        "count": 7,
+        "reason": "not yet migrated"
+      },
+      "#dc7f74": {
+        "category": "colour",
+        "count": 7,
+        "reason": "not yet migrated"
+      },
+      "#e8a79f": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "#e9e9ed": {
+        "category": "colour",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "#f3f5fe": {
+        "category": "colour",
+        "count": 11,
+        "reason": "not yet migrated"
+      },
+      "#ffffff": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QColor(145, 132, 217)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QColor(145, 132, 217, 75)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QColor(207, 211, 229)": {
+        "category": "colour",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "QColor(210, 206, 253)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QColor(251, 191, 36)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QColor(26, 27, 43)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "QColor(63, 66, 77)": {
+        "category": "colour",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "QFont(\"Segoe UI\", 8)": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border-left: 2px solid rgba(145, 132, 217, 0.55)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 11px": {
+        "category": "radius",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 12px": {
+        "category": "radius",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 14px": {
+        "category": "radius",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 3.5px": {
+        "category": "radius",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 33px": {
+        "category": "radius",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 3px": {
+        "category": "radius",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 4px": {
+        "category": "radius",
+        "count": 4,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 5px": {
+        "category": "radius",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 6px": {
+        "category": "radius",
+        "count": 5,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 8px": {
+        "category": "radius",
+        "count": 6,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(145, 132, 217, 0.32)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(145, 132, 217, 0.40)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(145, 132, 217, 0.5)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(145, 132, 217, 0.50)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(220, 127, 116, 0.35)": {
+        "category": "border",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(233, 233, 237, 0.08)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(233, 233, 237, 0.1)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(233, 233, 237, 0.10)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(233, 233, 237, 0.12)": {
+        "category": "border",
+        "count": 4,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(233, 233, 237, 0.15)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(233, 233, 237, 0.16)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(233, 233, 237, 0.18)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "font-family: 'Consolas', monospace": {
+        "category": "typography",
+        "count": 4,
+        "reason": "not yet migrated"
+      },
+      "font-family: 'Segoe UI'": {
+        "category": "typography",
+        "count": 35,
+        "reason": "not yet migrated"
+      },
+      "font-size: 11pt": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "font-size: 16pt": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "font-size: 24pt": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "font-size: 7.5pt": {
+        "category": "typography",
+        "count": 5,
+        "reason": "not yet migrated"
+      },
+      "font-size: 7pt": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "font-size: 8.5pt": {
+        "category": "typography",
+        "count": 9,
+        "reason": "not yet migrated"
+      },
+      "font-size: 8pt": {
+        "category": "typography",
+        "count": 8,
+        "reason": "not yet migrated"
+      },
+      "font-size: 9.5pt": {
+        "category": "typography",
+        "count": 6,
+        "reason": "not yet migrated"
+      },
+      "font-size: 9pt": {
+        "category": "typography",
+        "count": 9,
+        "reason": "not yet migrated"
+      },
+      "font-weight: 500": {
+        "category": "typography",
+        "count": 6,
+        "reason": "not yet migrated"
+      },
+      "font-weight: 600": {
+        "category": "typography",
+        "count": 16,
+        "reason": "not yet migrated"
+      },
+      "font-weight: bold": {
+        "category": "typography",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "letter-spacing: -0.01em": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "line-height: 1.5": {
+        "category": "typography",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "margin: 2px": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "min-height: 20px": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "padding: 0 12px": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "padding: 0 18px": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "padding: 1px": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "padding: 1px 5px": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "padding: 1px 8px 1px 5px": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "padding: 2px 7px": {
+        "category": "spacing",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "padding: 2px 9px": {
+        "category": "spacing",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "padding: 5px 14px": {
+        "category": "spacing",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "padding: 6px 10px": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "padding: 6px 12px": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "padding: 8px 14px": {
+        "category": "spacing",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "padding: 8px 16px": {
+        "category": "spacing",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(11, 13, 20, 0.7)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(11, 13, 20, 0.75)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.07)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.12)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.16)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.2)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.20)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.3)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.30)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.32)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.40)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.5)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.50)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.55)": {
+        "category": "colour",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "rgba(18, 20, 32, 0.6)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(18, 20, 32, 0.65)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(18, 20, 32, 0.7)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(18, 20, 32, 0.85)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(220, 127, 116, 0.09)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(220, 127, 116, 0.10)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(220, 127, 116, 0.22)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(220, 127, 116, 0.35)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.05)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.08)": {
+        "category": "colour",
+        "count": 4,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.1)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.10)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.12)": {
+        "category": "colour",
+        "count": 4,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.15)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.16)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.18)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.2)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.35)": {
+        "category": "colour",
+        "count": 4,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.4)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.42)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.45)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.5)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.55)": {
+        "category": "colour",
+        "count": 4,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.7)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.75)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.78)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(32, 34, 48, 0.9)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(10, 10, 10, 10)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(10, 6, 10, 6)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(11, 9, 11, 9)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(12, 8, 12, 12)": {
+        "category": "spacing",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(14, 0, 14, 8)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(15, 13, 15, 13)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(16, 14, 16, 14)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(2, 1, 2, 1)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(2, 2, 2, 0)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(2, 2, 2, 2)": {
+        "category": "spacing",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(30, 24, 30, 20)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(8, 6, 8, 6)": {
+        "category": "spacing",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "setFixedHeight(38)": {
+        "category": "dimension",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "setFixedSize(28, 28)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedSize(66, 66)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedSize(7, 7)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedWidth(480)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setPointSizeF(FONT_SIZE_LG * 72.0 / 96.0)": {
+        "category": "typography",
+        "count": 2,
+        "reason": "not yet migrated (contains numeric literal beside token)"
+      },
+      "setSpacing(10)": {
+        "category": "spacing",
+        "count": 4,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(12)": {
+        "category": "spacing",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(2)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(20)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(4)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(5)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(6)": {
+        "category": "spacing",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(7)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(8)": {
+        "category": "spacing",
+        "count": 6,
+        "reason": "not yet migrated"
+      },
+      "setWeight(QFont.Weight.Bold)": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "width: 6px": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      }
+    },
+    "src/config.py": {
+      "#2b2741": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "#7fc39a": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "#9184d9": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "#d2cefd": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "#dc7f74": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "#e8a79f": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "#e9e9ed": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "#f3f5fe": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.45)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(21, 22, 38, 0.96)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.16)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.42)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(32, 34, 48, 0.94)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(32, 34, 48, 0.96)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      }
+    },
+    "src/dashboard.py": {
+      "#9184d9": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "#d2cefd": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "#e9e9ed": {
+        "category": "colour",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "#f3f5fe": {
+        "category": "colour",
+        "count": 4,
+        "reason": "not yet migrated"
+      },
+      "#ffffff": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "QPen(border_color, 1.0)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 10px": {
+        "category": "radius",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 12px": {
+        "category": "radius",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 13px": {
+        "category": "radius",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 6px": {
+        "category": "radius",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(145, 132, 217, 0.25)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(145, 132, 217, 0.35)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(145, 132, 217, 0.45)": {
+        "category": "border",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(233, 233, 237, 0.14)": {
+        "category": "border",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(233, 233, 237, 0.18)": {
+        "category": "border",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "font-family: 'Segoe UI'": {
+        "category": "typography",
+        "count": 11,
+        "reason": "not yet migrated"
+      },
+      "font-size: 10pt": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "font-size: 11pt": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "font-size: 13pt": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "font-size: 7.5pt": {
+        "category": "typography",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "font-size: 8.5pt": {
+        "category": "typography",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "font-size: 8pt": {
+        "category": "typography",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "font-size: 9pt": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "font-weight: 500": {
+        "category": "typography",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "font-weight: 600": {
+        "category": "typography",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "font-weight: bold": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "padding: 2px 10px": {
+        "category": "spacing",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "padding: 2px 8px": {
+        "category": "spacing",
+        "count": 4,
+        "reason": "not yet migrated"
+      },
+      "padding: 4px 12px": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.15)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.16)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.18)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.25)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.28)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.35)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.45)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.5)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.7)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(210, 206, 253, 0.7)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.1)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.12)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.14)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.16)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.18)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.25)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.38)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.5)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.55)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.60)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.8)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(32, 34, 48, 0.6)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(32, 34, 48, 0.85)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(18, 0, 18, 0)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedHeight(18)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedHeight(24)": {
+        "category": "dimension",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "setFixedHeight(26)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(12)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(6)": {
+        "category": "spacing",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(8)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      }
+    },
+    "src/exchange_parts.py": {
+      "QColor(233, 233, 237, 140)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QColor(233, 233, 237, 41)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QPen(QColor(233, 233, 237, 140)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedSize(16, 14)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      }
+    },
+    "src/hud.py": {
+      "QPen(_qcolor_with_alpha(COLOR_TEXT_PRIMARY, outline_a / 255.0)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated (contains numeric literal beside token)"
+      },
+      "QPen(_qcolor_with_alpha(COLOR_TEXT_PRIMARY, panel_outline_a / 255.0)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated (contains numeric literal beside token)"
+      },
+      "QPen(arrow_col, 2.0)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QPen(glyph_col, 1.5)": {
+        "category": "border",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "QPen(glyph_col, 1.6)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QPen(glyph_col, 1.8)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QPen(icon_col, 1.4)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "drawRoundedRect(QRectF(0.0, 0.0, w, h)": {
+        "category": "radius",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "drawRoundedRect(QRectF(1.0, 1.0, w - 2.0, h - 2.0)": {
+        "category": "radius",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "min-height: 20px": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "padding: 0 {SPACE_8": {
+        "category": "spacing",
+        "count": 2,
+        "reason": "not yet migrated (contains numeric literal beside token)"
+      },
+      "rgba(233, 233, 237, 0.14)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(32, 34, 48, 0.94)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setAlpha(max(0, min(255, int(round(alpha_override * 255.0)": {
+        "category": "opacity",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setAlpha(max(0, min(255, int(round(qc.alpha()": {
+        "category": "opacity",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(0, SPACE_2, 0, 0)": {
+        "category": "spacing",
+        "count": 2,
+        "reason": "not yet migrated (contains numeric literal beside token)"
+      },
+      "setContentsMargins(0, SPACE_2, 0, SPACE_2)": {
+        "category": "spacing",
+        "count": 2,
+        "reason": "not yet migrated (contains numeric literal beside token)"
+      },
+      "setContentsMargins(0, SPACE_4, 0, 0)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated (contains numeric literal beside token)"
+      },
+      "setFixedHeight(20)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedHeight(24)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedHeight(26)": {
+        "category": "dimension",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "setFixedHeight(30)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedSize(1, 18)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedSize(26, 26)": {
+        "category": "dimension",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "setFixedSize(30, 30)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedWidth(max(70, w)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedWidth(min(260, max(80, w)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setPointSizeF(FONT_SIZE_XL * 72.0 / 96.0)": {
+        "category": "typography",
+        "count": 2,
+        "reason": "not yet migrated (contains numeric literal beside token)"
+      },
+      "setWeight(QFont.Weight.DemiBold)": {
+        "category": "typography",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "setWeight(QFont.Weight.Normal)": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      }
+    },
+    "src/inspector_views.py": {
+      "#7dd3fc": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "#7fc39a": {
+        "category": "colour",
+        "count": 6,
+        "reason": "not yet migrated"
+      },
+      "#9184d9": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "#b2b6ca": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "#d2cefd": {
+        "category": "colour",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "#dc7f74": {
+        "category": "colour",
+        "count": 6,
+        "reason": "not yet migrated"
+      },
+      "#e8a79f": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "#e9e9ed": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "#f2665c": {
+        "category": "colour",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "#f3f5fe": {
+        "category": "colour",
+        "count": 4,
+        "reason": "not yet migrated"
+      },
+      "#fbbf24": {
+        "category": "colour",
+        "count": 5,
+        "reason": "not yet migrated"
+      },
+      "#ffffff": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "QColor(11, 13, 20)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QColor(11, 13, 20, 210)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QColor(127, 195, 154)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QColor(145, 132, 217)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "QColor(145, 132, 217, 180)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QColor(18, 20, 32, 160)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QColor(233, 233, 237, 18)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QColor(233, 233, 237, 25)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QColor(233, 233, 237, 30)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QColor(233, 233, 237, 90)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QColor(243, 245, 254)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QFont(\"Segoe UI\", 7, QFont.Weight.DemiBold.value)": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QFont(\"Segoe UI\", 8)": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QPen(QColor(145, 132, 217, 180)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QPen(QColor(233, 233, 237, 18)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QPen(QColor(233, 233, 237, 25)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QPen(QColor(233, 233, 237, 30)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QPen(col, 1)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QPen(col, 1.6)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 10px": {
+        "category": "radius",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 11px": {
+        "category": "radius",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 2px": {
+        "category": "radius",
+        "count": 4,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 3px": {
+        "category": "radius",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 5px": {
+        "category": "radius",
+        "count": 14,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 6px": {
+        "category": "radius",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 9px": {
+        "category": "radius",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(127, 195, 154, 0.35)": {
+        "category": "border",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(145, 132, 217, 0.22)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(145, 132, 217, 0.45)": {
+        "category": "border",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(220, 127, 116, 0.35)": {
+        "category": "border",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(233, 233, 237, 0.10)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(233, 233, 237, 0.12)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(233, 233, 237, 0.18)": {
+        "category": "border",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(242, 102, 92, 0.45)": {
+        "category": "border",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(251, 191, 36, 0.25)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(251, 191, 36, 0.35)": {
+        "category": "border",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "drawRoundedRect(QRectF(0, 0, w, h)": {
+        "category": "radius",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "drawRoundedRect(mock_win1, 6, 6)": {
+        "category": "radius",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "drawRoundedRect(mock_win2, 6, 6)": {
+        "category": "radius",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "drawRoundedRect(rect, 4, 4)": {
+        "category": "radius",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "drawRoundedRect(tag_rect, 3, 3)": {
+        "category": "radius",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "font-family: 'Segoe UI'": {
+        "category": "typography",
+        "count": 33,
+        "reason": "not yet migrated"
+      },
+      "font-family: ui-monospace, Consolas, monospace": {
+        "category": "typography",
+        "count": 4,
+        "reason": "not yet migrated"
+      },
+      "font-size: 11pt": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "font-size: 12pt": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "font-size: 7.5pt": {
+        "category": "typography",
+        "count": 14,
+        "reason": "not yet migrated"
+      },
+      "font-size: 8.5pt": {
+        "category": "typography",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "font-size: 8pt": {
+        "category": "typography",
+        "count": 17,
+        "reason": "not yet migrated"
+      },
+      "font-size: 9.5pt": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "font-size: 9pt": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "font-weight: 300": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "font-weight: 500": {
+        "category": "typography",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "font-weight: 600": {
+        "category": "typography",
+        "count": 16,
+        "reason": "not yet migrated"
+      },
+      "letter-spacing: 0.08em": {
+        "category": "typography",
+        "count": 10,
+        "reason": "not yet migrated"
+      },
+      "line-height: 1.45": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "line-height: 18px": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "margin: 2px": {
+        "category": "spacing",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "padding-top: 1px": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "padding: 1px 7px": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "padding: 1px 8px": {
+        "category": "spacing",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "padding: 2px 0": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "padding: 2px 10px": {
+        "category": "spacing",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "padding: 2px 7px": {
+        "category": "spacing",
+        "count": 11,
+        "reason": "not yet migrated"
+      },
+      "padding: 6px 10px": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(11, 13, 20, 0.65)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(127, 195, 154, 0.15)": {
+        "category": "colour",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "rgba(127, 195, 154, 0.35)": {
+        "category": "colour",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.2)": {
+        "category": "colour",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.22)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.45)": {
+        "category": "colour",
+        "count": 4,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.5)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(18, 20, 32, 0.45)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(18, 20, 32, 0.55)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(220, 127, 116, 0.15)": {
+        "category": "colour",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "rgba(220, 127, 116, 0.35)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.08)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.1)": {
+        "category": "colour",
+        "count": 4,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.10)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.12)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.18)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.2)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.25)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.3)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.32)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.35)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.38)": {
+        "category": "colour",
+        "count": 5,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.4)": {
+        "category": "colour",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.45)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.5)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.55)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.65)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.68)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.7)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.75)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(242, 102, 92, 0.18)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(242, 102, 92, 0.45)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(251, 191, 36, 0.15)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(251, 191, 36, 0.25)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(251, 191, 36, 0.35)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(0, 2, 0, 0)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(0, 2, 0, 2)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(0, 4, 0, 4)": {
+        "category": "spacing",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(12, 10, 12, 10)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(12, 8, 12, 8)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(14, 10, 14, 12)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(14, 12, 14, 12)": {
+        "category": "spacing",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(2, 2, 2, 0)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(2, 2, 2, 2)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(2, 4, 2, 0)": {
+        "category": "spacing",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "setFixedHeight(4)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedSize(18, 18)": {
+        "category": "dimension",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "setFixedSize(46, 18)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedWidth(54)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setMinimumHeight(240)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(10)": {
+        "category": "spacing",
+        "count": 5,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(12)": {
+        "category": "spacing",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(2)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(4)": {
+        "category": "spacing",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(6)": {
+        "category": "spacing",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(8)": {
+        "category": "spacing",
+        "count": 5,
+        "reason": "not yet migrated"
+      },
+      "width: 6px": {
+        "category": "dimension",
+        "count": 2,
+        "reason": "not yet migrated"
+      }
+    },
+    "src/mcp_server.py": {
+      "#10B981": {
+        "category": "colour",
+        "count": 3,
+        "reason": "not a style value (MCP tool schema description example)"
+      },
+      "#38BDF8": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not a style value (MCP tool schema description example)"
+      }
+    },
+    "src/middleman/figure_render.py": {
+      "#1E293B": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not a style value (matplotlib figure palette)"
+      }
+    },
+    "src/middleman/figures.py": {
+      "#059669": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not a style value (matplotlib figure palette)"
+      },
+      "#0891B2": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not a style value (matplotlib figure palette)"
+      },
+      "#2563EB": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not a style value (matplotlib figure palette)"
+      },
+      "#4B5563": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not a style value (matplotlib figure palette)"
+      },
+      "#7C3AED": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not a style value (matplotlib figure palette)"
+      },
+      "#D97706": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not a style value (matplotlib figure palette)"
+      },
+      "#DB2777": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not a style value (matplotlib figure palette)"
+      },
+      "#DC2626": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not a style value (matplotlib figure palette)"
+      }
+    },
+    "src/overlay/drawing/layer.py": {
+      "Qt.GlobalColor.transparent": {
+        "category": "colour",
+        "count": 1,
+        "reason": "transparent canvas clear (not a painted colour)"
+      }
+    },
+    "src/overlay/drawing/qml/Caption.qml": {
+      "border.width: 1.5": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "easing.type: Easing.OutCubic": {
+        "category": "motion",
+        "count": 1,
+        "reason": "not yet migrated"
+      }
+    },
+    "src/overlay/drawing/qml/Highlight.qml": {
+      "border.width: highlightRoot.drawOnData !== null ? 0 : 2.5": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "font.pointSize: Theme.fontSizeMd * 72.0 / 96.0": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated (contains numeric literal beside token)"
+      },
+      "z: -1": {
+        "category": "z-order",
+        "count": 1,
+        "reason": "not yet migrated"
+      }
+    },
+    "src/overlay/drawing/qml/Marker.qml": {
+      "border.width: markerRoot.drawOnData !== null ? 0 : 2": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "font.pointSize: Theme.fontSizeMd * 72.0 / 96.0": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated (contains numeric literal beside token)"
+      },
+      "radius: 11": {
+        "category": "radius",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "radius: 4": {
+        "category": "radius",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "z: -1": {
+        "category": "z-order",
+        "count": 1,
+        "reason": "not yet migrated"
+      }
+    },
+    "src/overlay/drawing/qml/Stroke.qml": {
+      "blurMax: Math.max(1, strokeRoot.glowRadius * 2)": {
+        "category": "elevation",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "font.pointSize: Theme.fontSizeMd * 72.0 / 96.0": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated (contains numeric literal beside token)"
+      }
+    },
+    "src/overlay/drawing/qml/TextNote.qml": {
+      "border.width: 1.5": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      }
+    },
+    "src/overlay/drawing/qml/effects/Fade.qml": {
+      "easing.type: Easing.Linear": {
+        "category": "motion",
+        "count": 2,
+        "reason": "not yet migrated"
+      }
+    },
+    "src/overlay/drawing/qml/effects/Glow.qml": {
+      "border.width: 4": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border.width: 5.0": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "radius: 13": {
+        "category": "radius",
+        "count": 1,
+        "reason": "not yet migrated"
+      }
+    },
+    "src/overlay/drawing/qml/effects/Pulse.qml": {
+      "easing.type: Easing.InOutQuad": {
+        "category": "motion",
+        "count": 2,
+        "reason": "not yet migrated"
+      }
+    },
+    "src/overlay/window.py": {
+      "QPen(color, 2)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QPen(color, 2.5)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "drawRoundedRect(QRectF(bx, by + 3, bw, bh)": {
+        "category": "radius",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "drawRoundedRect(badge, d / 2, d / 2)": {
+        "category": "radius",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "drawRoundedRect(badge_rect, bh / 2.0, bh / 2.0)": {
+        "category": "radius",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "drawRoundedRect(rect, h / 2, h / 2)": {
+        "category": "radius",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "drawRoundedRect(rect.translated(2, 3)": {
+        "category": "radius",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setAlpha(max(0, min(255, int(round(base * float(scale)": {
+        "category": "opacity",
+        "count": 1,
+        "reason": "not yet migrated"
+      }
+    },
+    "src/prompt_bar.py": {
+      "#162b": {
+        "category": "colour",
+        "count": 4,
+        "reason": "not yet migrated"
+      },
+      "QPen(arrow_col, 1.8)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QPen(glyph_col, 1.4)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QPen(glyph_col, 1.6)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "Qt.GlobalColor.transparent": {
+        "category": "colour",
+        "count": 1,
+        "reason": "transparent canvas clear (not a painted colour)"
+      },
+      "border: lavender rgba(145,132,217,0.55) and a 2 px glow ring": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "drawRoundedRect(QRectF(0.0, 0.0, w, h)": {
+        "category": "radius",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "drawRoundedRect(QRectF(0.5, 0.5, w - 1.0, h - 1.0)": {
+        "category": "radius",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "drawRoundedRect(QRectF(1.0, 1.0, w - 2.0, h - 2.0)": {
+        "category": "radius",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "drawRoundedRect(QRectF(1.5, 1.5, w - 3.0, h - 3.0)": {
+        "category": "radius",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "line-height: 145%": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "min-height: 20px": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "padding: 0 {SPACE_4": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated (contains numeric literal beside token)"
+      },
+      "rgba(145,132,217,0.12)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(145,132,217,0.55)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233,233,237,0.14)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setAlpha(int(round(OPACITY_GLASS * eff_alpha * 255)": {
+        "category": "opacity",
+        "count": 1,
+        "reason": "not yet migrated (contains numeric literal beside token)"
+      },
+      "setContentsMargins(0, 0, 0, 5)": {
+        "category": "spacing",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(0, 0, 0, 9)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(0, 0, 0, SPACE_6)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated (contains numeric literal beside token)"
+      },
+      "setFixedHeight(20)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedSize(1, 18)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedSize(136, 32)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedSize(24, 24)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedSize(26, 26)": {
+        "category": "dimension",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "setFixedWidth(560)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setPointSizeF(FONT_SIZE_XL * 72.0 / 96.0)": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated (contains numeric literal beside token)"
+      },
+      "setWeight(QFont.Weight.DemiBold)": {
+        "category": "typography",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "setWeight(QFont.Weight.Normal)": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setWindowOpacity(1.0)": {
+        "category": "opacity",
+        "count": 3,
+        "reason": "not yet migrated"
+      }
+    },
+    "src/settings_widget.py": {
+      "height: 14px": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(0, 2, 0, 0)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(0, 2, 0, 2)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(0, 2, 0, 4)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(0, 4, 0, 0)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(0, 4, 0, 4)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(10, 10, 10, 10)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(12, 12, 12, 12)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(2, 4, 2, 0)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(6, 4, 6, 4)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(6, 6, 6, 6)": {
+        "category": "spacing",
+        "count": 4,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(8, 8, 8, 8)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedHeight(22)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedWidth(130)": {
+        "category": "dimension",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "setFixedWidth(24)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedWidth(46)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedWidth(85)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(10)": {
+        "category": "spacing",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(2)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(3)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(4)": {
+        "category": "spacing",
+        "count": 6,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(6)": {
+        "category": "spacing",
+        "count": 6,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(8)": {
+        "category": "spacing",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "width: 14px": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      }
+    },
+    "src/task_widget.py": {
+      "#151626": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "#7b6cc4": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "#7fc39a": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "#9184d9": {
+        "category": "colour",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "#d2cefd": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "#dc7f74": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "#e9e9ed": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "#f3f5fe": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "#ffffff": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "QColor(127, 195, 154)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "QColor(127, 195, 154, 25)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QColor(145, 132, 217)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QColor(145, 132, 217, 50)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QColor(220, 127, 116)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "QColor(220, 127, 116, 35)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QColor(233, 233, 237, 110)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QColor(233, 233, 237, 32)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QColor(233, 233, 237, 45)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QColor(233, 233, 237, 56)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QFont(\"Segoe UI\", 10)": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QPen(QColor(127, 195, 154)": {
+        "category": "border",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "QPen(QColor(145, 132, 217)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QPen(QColor(145, 132, 217, 50)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QPen(QColor(220, 127, 116)": {
+        "category": "border",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "QPen(QColor(233, 233, 237, 110)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QPen(QColor(233, 233, 237, 32)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QPen(QColor(233, 233, 237, 45)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "QPen(QColor(233, 233, 237, 56)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 10px": {
+        "category": "radius",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 3px": {
+        "category": "radius",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 4px": {
+        "category": "radius",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 6px": {
+        "category": "radius",
+        "count": 4,
+        "reason": "not yet migrated"
+      },
+      "border-radius: 8px": {
+        "category": "radius",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "border: 1.5px solid rgba(233, 233, 237, 0.16)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(145, 132, 217, 0.45)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "border: 1px solid rgba(233, 233, 237, 0.16)": {
+        "category": "border",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "font-family: 'Segoe UI'": {
+        "category": "typography",
+        "count": 8,
+        "reason": "not yet migrated"
+      },
+      "font-size: 8.5pt": {
+        "category": "typography",
+        "count": 6,
+        "reason": "not yet migrated"
+      },
+      "font-size: 8pt": {
+        "category": "typography",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "font-size: 9.5pt": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "font-weight: 500": {
+        "category": "typography",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "font-weight: 600": {
+        "category": "typography",
+        "count": 4,
+        "reason": "not yet migrated"
+      },
+      "line-height: 1.4": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "line-height: 1.6": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "margin: 2px": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "min-height: 20px": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "padding: 2px 9px": {
+        "category": "spacing",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "padding: 5px 12px": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "padding: 6px 16px": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.08)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.16)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.22)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.35)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.45)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(145, 132, 217, 0.5)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(220, 127, 116, 0.08)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.08)": {
+        "category": "colour",
+        "count": 3,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.12)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.16)": {
+        "category": "colour",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.2)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.22)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.25)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.38)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.42)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.45)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.46)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.48)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.5)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.55)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.58)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "rgba(233, 233, 237, 0.72)": {
+        "category": "colour",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(0, 1, 0, 0)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(0, 2, 0, 0)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(0, 4, 0, 4)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(12, 8, 12, 6)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(14, 0, 14, 8)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(14, 10, 14, 10)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setContentsMargins(34, 40, 34, 30)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedHeight(9)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedSize(20, 20)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedSize(22, 22)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedSize(6, 6)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedWidth(24)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setFixedWidth(int(260 * width_ratio)": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(12)": {
+        "category": "spacing",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(14)": {
+        "category": "spacing",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(2)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(20)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(4)": {
+        "category": "spacing",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "setSpacing(8)": {
+        "category": "spacing",
+        "count": 2,
+        "reason": "not yet migrated"
+      },
+      "setWeight(QFont.Weight.Medium)": {
+        "category": "typography",
+        "count": 1,
+        "reason": "not yet migrated"
+      },
+      "width: 6px": {
+        "category": "dimension",
+        "count": 1,
+        "reason": "not yet migrated"
+      }
+    },
+    "src/tray.py": {
+      "Qt.GlobalColor.transparent": {
+        "category": "colour",
+        "count": 1,
+        "reason": "transparent canvas clear (not a painted colour)"
+      }
+    }
+  }
+}

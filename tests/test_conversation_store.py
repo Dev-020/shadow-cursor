@@ -1322,12 +1322,10 @@ def test_writer_failing_write_does_not_kill_writer(tmp_path, monkeypatch):
         cs.stop()
 
 
-def test_writer_record_turn_returns_at_once_while_writer_is_blocked(tmp_path, monkeypatch):
+def _block_store_startup(cs, monkeypatch):
+    """Block ConversationStore._run_startup until release_startup is set."""
     import threading
-    import time
 
-    cfg = _make_history_config(tmp_path)
-    cs = store.ConversationStore(cfg, runs_root=tmp_path)
     entered_startup = threading.Event()
     release_startup = threading.Event()
     real_startup = cs._run_startup
@@ -1338,6 +1336,15 @@ def test_writer_record_turn_returns_at_once_while_writer_is_blocked(tmp_path, mo
         real_startup()
 
     monkeypatch.setattr(cs, "_run_startup", _blocking_startup)
+    return entered_startup, release_startup
+
+
+def test_writer_record_turn_returns_at_once_while_writer_is_blocked(tmp_path, monkeypatch):
+    import time
+
+    cfg = _make_history_config(tmp_path)
+    cs = store.ConversationStore(cfg, runs_root=tmp_path)
+    entered_startup, release_startup = _block_store_startup(cs, monkeypatch)
     try:
         cs.start()
         assert entered_startup.wait(timeout=2.0) is True
@@ -1486,21 +1493,9 @@ def test_writer_middleman_session_and_entries_of_every_kind(tmp_path):
 
 
 def test_writer_begin_session_returns_id_before_insert_has_run(tmp_path, monkeypatch):
-    import threading
-
     cfg = _make_history_config(tmp_path)
     cs = store.ConversationStore(cfg, runs_root=tmp_path)
-
-    entered_startup = threading.Event()
-    release_startup = threading.Event()
-    real_startup = cs._run_startup
-
-    def _blocking_startup():
-        entered_startup.set()
-        release_startup.wait(timeout=5.0)
-        real_startup()
-
-    monkeypatch.setattr(cs, "_run_startup", _blocking_startup)
+    entered_startup, release_startup = _block_store_startup(cs, monkeypatch)
     try:
         cs.start()
         assert entered_startup.wait(timeout=2.0) is True

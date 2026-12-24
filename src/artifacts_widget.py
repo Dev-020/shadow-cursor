@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import (
 )
 
 from src.base_widget import BaseDashboardWidget
+from src.transcript import log_once
 from src.hud import ThumbnailLoader
 from src.chat_widget import MathTextView
 from src.middleman.artifacts import ArtifactStore, build_slug
@@ -84,6 +85,7 @@ class ArtifactsWidget(BaseDashboardWidget):
                     try:
                         sig.disconnect()
                     except TypeError:
+                        # Expected during teardown when the signal has no connected slots.
                         pass
 
         self.destroyed.connect(_cleanup_image_loaders)
@@ -95,6 +97,7 @@ class ArtifactsWidget(BaseDashboardWidget):
                 try:
                     app.aboutToQuit.disconnect(_cleanup_image_loaders)
                 except TypeError:
+                    # Expected during teardown when already disconnected from aboutToQuit.
                     pass
 
             self.destroyed.connect(_disconnect_quit)
@@ -343,14 +346,16 @@ class ArtifactsWidget(BaseDashboardWidget):
                 return "Yesterday"
             else:
                 return dt_local.strftime("%a %d %b")
-        except:
+        except (TypeError, ValueError, OSError, OverflowError) as e:
+            log_once(f"artifacts_widget: _format_day failed ({type(e).__name__})")
             return "Unknown"
 
     def _format_time(self, iso_str: str) -> str:
         try:
             dt = datetime.fromisoformat(iso_str).astimezone()
             return dt.strftime("%H:%M")
-        except:
+        except (TypeError, ValueError, OSError, OverflowError) as e:
+            log_once(f"artifacts_widget: _format_time failed ({type(e).__name__})")
             return ""
 
     def _populate_list(self, items):
@@ -504,6 +509,7 @@ class ArtifactsWidget(BaseDashboardWidget):
                 try:
                     sig.disconnect(slot)
                 except TypeError:
+                    # Expected when the previous loader's signal is already disconnected.
                     pass
             self._image_loader = None
             
@@ -637,7 +643,7 @@ class ArtifactsWidget(BaseDashboardWidget):
         def _do_save():
             try:
                 res = save_version(store, curr.artifact_id, curr.version, file_path)
-            except Exception as e:
+            except Exception as e:  # Returned in the result dict for _on_save_done to display.
                 res = {"ok": False, "reason": str(e)}
             self._emit_if_alive("_save_finished", res, curr.title, curr.version, file_path)
             

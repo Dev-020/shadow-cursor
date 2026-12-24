@@ -13,6 +13,7 @@ window underneath) needs a mapped window and lives in tests/test_desktop_protect
 Run: python -m pytest tests/test_window_protection.py
 """
 
+import ast
 import os
 import queue
 import sys
@@ -26,6 +27,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QShowEvent, QWindow
 from PyQt6.QtWidgets import QApplication, QWidget
 
+import src.focus_tracker as focus_tracker_module
 import src.overlay.protection as protection_module
 import src.overlay.window as overlay_module
 import src.prompt_bar as prompt_bar_module
@@ -36,9 +38,11 @@ from src.prompt_bar import PromptBarWindow, ResponseCard
 from window_protection import (
     EX_STYLE_BITS,
     FOREGROUND_ALLOWED,
+    GIVE_FOCUS_BACK_ALLOWED,
     assert_overlay_protected,
     decode_ex_style,
     donor_window,
+    give_focus_back_sites,
     install_recording_win32,
     is_click_through,
     missing_ex_styles,
@@ -493,6 +497,39 @@ def test_setforegroundwindow_is_only_used_to_return_focus():
     )
 
 
+def test_give_focus_back_is_only_used_by_allowed_modules():
+    unexpected = []
+    for name, path in source_files():
+        sites = give_focus_back_sites(read_source(path))
+        if sites and name not in GIVE_FOCUS_BACK_ALLOWED:
+            unexpected.append(f"{name}: give_focus_back at line(s) {sites}")
+    assert unexpected == [], (
+        "Only allowlisted interactive prompt modules may call give_focus_back "
+        "(the project's Key Rule 1). Allowed: "
+        + "; ".join(f"{k} ({v})" for k, v in GIVE_FOCUS_BACK_ALLOWED.items())
+        + "\n" + "\n".join(unexpected)
+    )
+
+
+def test_focus_tracker_calls_setforegroundwindow_only_inside_give_focus_back():
+    source_map = dict(source_files())
+    tree = ast.parse(read_source(source_map["focus_tracker.py"]))
+    all_lines = set(setforegroundwindow_sites(read_source(source_map["focus_tracker.py"])))
+    inside_lines = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef) and node.name == "give_focus_back":
+            for child in ast.walk(node):
+                if isinstance(child, ast.Call):
+                    called = getattr(child.func, "attr", None) or getattr(child.func, "id", None)
+                    if called == "SetForegroundWindow":
+                        inside_lines.add(child.lineno)
+    assert all_lines, "expected SetForegroundWindow inside focus_tracker.give_focus_back"
+    assert all_lines == inside_lines, (
+        f"focus_tracker.py calls SetForegroundWindow outside give_focus_back: "
+        f"{sorted(all_lines - inside_lines)}"
+    )
+
+
 def test_src_still_has_the_setwindowpos_calls_this_guard_is_about():
     """If the calls move or vanish, the guard above would pass vacuously."""
     total = 0
@@ -539,6 +576,11 @@ def test_the_foreground_scanner_finds_a_call():
     assert setforegroundwindow_sites("win32gui.SetForegroundWindow(hwnd)\n") == [1]
 
 
+def test_the_give_focus_back_scanner_finds_a_call():
+    assert give_focus_back_sites("give_focus_back(set(), hwnd, had_focus=True)\n") == [1]
+    assert give_focus_back_sites("focus_tracker.give_focus_back(set(), hwnd, had_focus=True)\n") == [1]
+
+
 # --- prompt bar and response card --------------------------------------------------------
 
 @pytest.fixture
@@ -570,7 +612,7 @@ def test_response_card_is_a_non_activating_tool_window(app):
 
 
 class FakeForegroundWin32:
-    """Replaces `win32gui` inside src.prompt_bar so no real window ever changes focus."""
+    """Replaces `win32gui` inside src.prompt_bar and src.focus_tracker so no real window ever changes focus."""
 
     def __init__(self, foreground=0xBEEF):
         self.foreground = foreground
@@ -589,6 +631,7 @@ def _silence(prompt_bar, monkeypatch):
         monkeypatch.setattr(prompt_bar, name, lambda *args: None)
     fake = FakeForegroundWin32()
     monkeypatch.setattr(prompt_bar_module, "win32gui", fake)
+    monkeypatch.setattr(focus_tracker_module, "win32gui", fake)
     return fake
 
 

@@ -1,4 +1,7 @@
 """Tests for the capsule's width resize and capsule.json persistence (#114 P2 S3)."""
+# QT_QPA_PLATFORM: desktop-only (measured 2026-12-23, 3/14 failed offscreen:
+# test_capsule_width_clamped_min_max, test_capsule_wrapping_follows_width_resize,
+# test_capsule_width_drag_keeps_anchored_edge; offscreen window resize/font metrics differ from Win32; #151).
 import json
 import os
 import pathlib
@@ -17,6 +20,11 @@ from src.prompt_bar import (
     save_capsule_width,
     count_wrapped_lines,
 )
+from hud_test_helpers import (
+    mouse_move_global as _mouse_move_global,
+    mouse_press as _mouse_press,
+    mouse_release_global as _mouse_release_global,
+)
 from test_prompt_bar_transcript import Bar
 
 pytestmark = pytest.mark.medium
@@ -33,61 +41,6 @@ def isolate_capsule_state(tmp_path, monkeypatch):
     capsule_json = tmp_path / "capsule.json"
     monkeypatch.setattr(CAPSULE_CONFIG, "state_path", str(capsule_json))
     return capsule_json
-
-
-def _mouse_press(widget, x: float, y: float, button=Qt.MouseButton.LeftButton) -> QMouseEvent:
-    gx = float(widget.x()) + float(x)
-    gy = float(widget.y()) + float(y)
-    ev = QMouseEvent(
-        QMouseEvent.Type.MouseButtonPress,
-        QPointF(float(x), float(y)),
-        QPointF(gx, gy),
-        button,
-        button,
-        Qt.KeyboardModifier.NoModifier,
-    )
-    widget.mousePressEvent(ev)
-    return ev
-
-
-def _mouse_move_global(
-    widget,
-    gx: float,
-    gy: float,
-    buttons=Qt.MouseButton.LeftButton,
-) -> QMouseEvent:
-    lx = float(gx) - float(widget.x())
-    ly = float(gy) - float(widget.y())
-    ev = QMouseEvent(
-        QMouseEvent.Type.MouseMove,
-        QPointF(lx, ly),
-        QPointF(float(gx), float(gy)),
-        Qt.MouseButton.NoButton,
-        buttons,
-        Qt.KeyboardModifier.NoModifier,
-    )
-    widget.mouseMoveEvent(ev)
-    return ev
-
-
-def _mouse_release_global(
-    widget,
-    gx: float,
-    gy: float,
-    button=Qt.MouseButton.LeftButton,
-) -> QMouseEvent:
-    lx = float(gx) - float(widget.x())
-    ly = float(gy) - float(widget.y())
-    ev = QMouseEvent(
-        QMouseEvent.Type.MouseButtonRelease,
-        QPointF(lx, ly),
-        QPointF(float(gx), float(gy)),
-        button,
-        Qt.MouseButton.NoButton,
-        Qt.KeyboardModifier.NoModifier,
-    )
-    widget.mouseReleaseEvent(ev)
-    return ev
 
 
 def test_capsule_right_edge_drag_widens_and_left_edge_fixed(qapp, tmp_path, monkeypatch):
@@ -191,7 +144,7 @@ def test_capsule_width_clamped_min_max(qapp, tmp_path, monkeypatch):
 
 def test_capsule_width_clamped_on_narrow_monitor(qapp, tmp_path, monkeypatch):
     """On a narrow monitor, width is clamped to monitor width - 20 px."""
-    import src.hud
+    import src.prompt_bar
     bar = Bar(qapp, tmp_path, monkeypatch)
     try:
         w = bar.window
@@ -200,7 +153,7 @@ def test_capsule_width_clamped_on_narrow_monitor(qapp, tmp_path, monkeypatch):
         qapp.processEvents()
 
         # Mock monitor rect as 500px wide
-        monkeypatch.setattr(src.hud, "monitor_rect_for_point", lambda *args, **kwargs: (0, 0, 500, 800))
+        monkeypatch.setattr(src.prompt_bar, "monitor_rect_for_point", lambda *args, **kwargs: (0, 0, 500, 800))
 
         # Drag beyond 480 px (500 - 20)
         _mouse_press(w, w.width() - 2, 20)
@@ -439,7 +392,7 @@ def test_capsule_width_drag_keeps_anchored_edge(qapp, tmp_path, monkeypatch):
 def test_capsule_saved_width_clamped_to_monitor_at_summon(qapp, tmp_path, monkeypatch):
     """F3 (N1): Saved width 900 is clamped on an 853 px monitor to 833, leaving _width 900; on 1920 px it is 900."""
     import win32gui
-    import src.hud
+    import src.prompt_bar
     state_file = tmp_path / "capsule.json"
     save_capsule_width(state_file, 900)
 
@@ -455,14 +408,14 @@ def test_capsule_saved_width_clamped_to_monitor_at_summon(qapp, tmp_path, monkey
         monkeypatch.setattr(win32gui, "SetWindowPos", lambda *args, **kwargs: 0)
 
         # 1. Monitor 853 px wide
-        monkeypatch.setattr(src.hud, "monitor_rect_for_point", lambda *args, **kwargs: (0, 0, 853, 533))
+        monkeypatch.setattr(src.prompt_bar, "monitor_rect_for_point", lambda *args, **kwargs: (0, 0, 853, 533))
         w.show_bar()
         assert w.width() == 833  # 853 - 20
         assert w._width == 900   # saved value kept
         w.hide_bar(restore_focus=False)
 
         # 2. Monitor 1920 px wide
-        monkeypatch.setattr(src.hud, "monitor_rect_for_point", lambda *args, **kwargs: (0, 0, 1920, 1080))
+        monkeypatch.setattr(src.prompt_bar, "monitor_rect_for_point", lambda *args, **kwargs: (0, 0, 1920, 1080))
         w.show_bar()
         assert w.width() == 900
         assert w._width == 900

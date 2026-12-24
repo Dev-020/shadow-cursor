@@ -12,47 +12,21 @@ Covers:
   - the widgets layer repaints on a revision change and not otherwise (D7).
 """
 
-import math
-import queue
-import sys
-import time
-from typing import Any, List
+from typing import List
 
 import pytest
 from PyQt6.QtCore import QRect
 from PyQt6.QtGui import QPaintEvent
-from PyQt6.QtWidgets import QApplication
 
+from overlay_test_helpers import app, overlay, use_fake_clock  # noqa: F401
 from src.config import ANIMATION_CONFIG, VISUAL_CONFIG
 from src.overlay.drawing.model import (
-    AddCaption,
     DrawingLimits,
-    DrawingStore,
-    KIND_CAPTION,
-    KIND_HIGHLIGHT,
-    KIND_MARKER,
     Owner,
-    PutItems,
 )
 from src.overlay.window import (
-    OverlayWindow,
     RateLimitedErrorLogger,
-    _is_finite_number,
-    log_rate_limited_error,
 )
-
-
-@pytest.fixture(scope="module")
-def app():
-    return QApplication.instance() or QApplication(sys.argv)
-
-
-@pytest.fixture
-def overlay(app):
-    window = OverlayWindow(queue.Queue())
-    window.timer.stop()
-    yield window
-    window.close()
 
 
 def send(overlay, *commands):
@@ -138,12 +112,7 @@ def test_agent_clear_removes_only_its_drawings_and_only_its_flight(overlay):
 
 @pytest.mark.medium
 def test_captions_stack_newest_first_at_most_3_with_own_lifetimes(overlay):
-    clock = [100.0]
-    overlay.store = DrawingStore(
-        clock=lambda: clock[0],
-        geometry=(overlay.vx, overlay.vy, overlay.vw, overlay.vh),
-        limits=DrawingLimits(max_captions=3),
-    )
+    clock = use_fake_clock(overlay, start=100.0, limits=DrawingLimits(max_captions=3))
 
     send(overlay, {"action": "caption", "owner": "frontline", "text": "cap 1", "duration": 10.0})
     clock[0] += 1.0
@@ -176,12 +145,7 @@ def test_captions_stack_newest_first_at_most_3_with_own_lifetimes(overlay):
 
 @pytest.mark.medium
 def test_outside_drawings_expire_after_30_seconds_with_fake_clock(overlay):
-    clock = [1000.0]
-    overlay.store = DrawingStore(
-        clock=lambda: clock[0],
-        geometry=(overlay.vx, overlay.vy, overlay.vw, overlay.vh),
-        limits=DrawingLimits(outside_default_lifetime_sec=30.0),
-    )
+    clock = use_fake_clock(overlay, limits=DrawingLimits(outside_default_lifetime_sec=30.0))
 
     send(overlay,
          {"action": "cursors", "owner": "outside", "markers": [{"x": 10, "y": 10, "label": "out-m"}]},
@@ -411,11 +375,7 @@ def test_widgets_layer_repaints_on_revision_change_and_not_otherwise(overlay):
 
 @pytest.mark.medium
 def test_overlay_clear_all_empties_store_resets_flight_keeps_visual_state_and_purges_queue(overlay):
-    clock = [1000.0]
-    overlay.store = DrawingStore(
-        clock=lambda: clock[0],
-        geometry=(overlay.vx, overlay.vy, overlay.vw, overlay.vh),
-    )
+    clock = use_fake_clock(overlay)
     # Setup visual state
     overlay.set_cursor_state("thinking", elapsed=5.0, badge_text="Hold on")
     # Draw items into the store

@@ -19,6 +19,17 @@ def _is_finite_number(val: Any) -> bool:
         return False
 
 
+def _clean_quad(points: Sequence[Any]) -> Optional[List[Tuple[float, float]]]:
+    cleaned: List[Tuple[float, float]] = []
+    for pt in points:
+        if not (isinstance(pt, (list, tuple)) and len(pt) == 2):
+            return None
+        if not (_is_finite_number(pt[0]) and _is_finite_number(pt[1])):
+            return None
+        cleaned.append((float(pt[0]), float(pt[1])))
+    return cleaned
+
+
 def _det_3x3(m: Tuple[float, ...]) -> float:
     a, b, c, d, e, f, g, h, k = m
     return a * (e * k - f * h) - b * (d * k - f * g) + c * (d * h - e * g)
@@ -148,21 +159,10 @@ class Transform:
         if len(src) != 4 or len(dst) != 4:
             return None
 
-        clean_src: List[Tuple[float, float]] = []
-        for pt in src:
-            if not (isinstance(pt, (list, tuple)) and len(pt) == 2):
-                return None
-            if not (_is_finite_number(pt[0]) and _is_finite_number(pt[1])):
-                return None
-            clean_src.append((float(pt[0]), float(pt[1])))
-
-        clean_dst: List[Tuple[float, float]] = []
-        for pt in dst:
-            if not (isinstance(pt, (list, tuple)) and len(pt) == 2):
-                return None
-            if not (_is_finite_number(pt[0]) and _is_finite_number(pt[1])):
-                return None
-            clean_dst.append((float(pt[0]), float(pt[1])))
+        clean_src = _clean_quad(src)
+        clean_dst = _clean_quad(dst)
+        if clean_src is None or clean_dst is None:
+            return None
 
         # Check for collinear corners (or repeated corners) in src or dst
         if _check_three_collinear(clean_src) or _check_three_collinear(clean_dst):

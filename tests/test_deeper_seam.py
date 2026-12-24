@@ -13,6 +13,7 @@ No CLI is run, no window takes focus (the Win32 foreground calls are faked), and
 under the real %LOCALAPPDATA%\\ShadowCursor.
 Run: python -m pytest -q tests/test_deeper_seam.py
 """
+# QT_QPA_PLATFORM: offscreen-safe (measured 2026-12-23, 21/21 passed; #151).
 
 from __future__ import annotations
 

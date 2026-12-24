@@ -177,14 +177,22 @@ def read_ex_style(hwnd: int) -> int:
 
 SRC_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src"))
 
-# `SetForegroundWindow` is legitimate in exactly one place: the prompt bar gives focus back to
-# the window the user was working in (`PromptBarWindow.hide_bar`). Anywhere else it would be
-# Shadow Cursor taking focus, which the project's Key Rule 1 forbids.
+# `SetForegroundWindow` is only allowed in the modules below. `focus_tracker.give_focus_back`
+# (called by `hud.py` and `prompt_bar.py`) and `DashboardCanvas.dismiss` return focus to the
+# user's own window; `win32_window.allow_modal_foreground_activation` focuses interactive
+# modals that opt out of `WS_EX_NOACTIVATE`. Anywhere else it would be Shadow Cursor taking
+# focus, which the project's Key Rule 1 forbids.
 FOREGROUND_ALLOWED = {
-    "prompt_bar.py": "PromptBarWindow.hide_bar restores the user's own window",
+    "focus_tracker.py": "give_focus_back restores the user's own window",
     "dashboard.py": "DashboardCanvas.dismiss restores the user's own window",
-    "hud.py": "HudWindow restores the user's own window",
     "win32_window.py": "allow_modal_foreground_activation focuses interactive modals without WS_EX_NOACTIVATE",
+}
+
+# Only the interactive prompt surfaces may call `focus_tracker.give_focus_back`, which wraps
+# `win32gui.SetForegroundWindow`.
+GIVE_FOCUS_BACK_ALLOWED = {
+    "hud.py": "HudWindow restores the user's own window on minimize/restore/close",
+    "prompt_bar.py": "PromptBarWindow.hide_bar restores the user's own window",
 }
 
 
@@ -244,6 +252,11 @@ def setwindowpos_violations(source: str, label: str = "<source>"):
 def setforegroundwindow_sites(source: str):
     """The line numbers of every `SetForegroundWindow` call in `source`."""
     return [call.lineno for call in _calls_to(ast.parse(source), "SetForegroundWindow")]
+
+
+def give_focus_back_sites(source: str):
+    """The line numbers of every `give_focus_back` call in `source`."""
+    return [call.lineno for call in _calls_to(ast.parse(source), "give_focus_back")]
 
 
 def read_source(path: str) -> str:

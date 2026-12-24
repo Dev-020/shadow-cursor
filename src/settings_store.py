@@ -609,6 +609,55 @@ def coerce_raw_value(s: Setting, val: Any) -> Any:
     return candidate
 
 
+def _serialize_trusted(
+    trusted: Sequence[TrustedEntry | Mapping[str, Any]] | None,
+) -> list[dict[str, Any]]:
+    """Convert trusted entries (TrustedEntry or mapping) to JSON-ready dicts."""
+    out: list[dict[str, Any]] = []
+    if not trusted:
+        return out
+    for item in trusted:
+        if isinstance(item, TrustedEntry):
+            out.append({
+                "path": item.path,
+                "trusted_at": item.trusted_at,
+                "verify": item.verify,
+            })
+        elif isinstance(item, dict):
+            out.append({
+                "path": item["path"],
+                "trusted_at": item["trusted_at"],
+                "verify": item.get("verify"),
+            })
+    return out
+
+
+def _ensure_parent_dir(path: str) -> None:
+    folder = os.path.dirname(os.path.abspath(path))
+    if folder:
+        os.makedirs(folder, exist_ok=True)
+
+
+def _write_json_atomic(path: str, doc: Mapping[str, Any], *, ensure_dir: bool = True) -> None:
+    """Write `doc` as formatted JSON to `<path>.tmp`, then atomically replace `path`."""
+    if ensure_dir:
+        _ensure_parent_dir(path)
+
+    tmp_path = path + ".tmp"
+    json_text = json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
+    try:
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            f.write(json_text)
+        os.replace(tmp_path, path)
+    finally:
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                # Best-effort temp file cleanup; any write/replace error propagates.
+                pass
+
+
 def save(
     path: str,
     *,
@@ -641,50 +690,18 @@ def save(
         "recent": recent_list[:MAX_RECENT],
     }
 
-    out_trusted: list[dict[str, Any]] = []
-    if trusted:
-        for item in trusted:
-            if isinstance(item, TrustedEntry):
-                out_trusted.append({
-                    "path": item.path,
-                    "trusted_at": item.trusted_at,
-                    "verify": item.verify,
-                })
-            elif isinstance(item, dict):
-                out_trusted.append({
-                    "path": item["path"],
-                    "trusted_at": item["trusted_at"],
-                    "verify": item.get("verify"),
-                })
-
     doc: dict[str, Any] = {
         "version": FILE_VERSION,
         "settings": out_settings,
         "target": out_target,
-        "trusted": out_trusted,
+        "trusted": _serialize_trusted(trusted),
     }
     if extra:
         for k, v in extra.items():
             if k not in doc:
                 doc[k] = v
 
-    folder = os.path.dirname(os.path.abspath(path))
-    if folder:
-        os.makedirs(folder, exist_ok=True)
-
-    tmp_path = path + ".tmp"
-    json_text = json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
-    try:
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            f.write(json_text)
-        os.replace(tmp_path, path)
-    finally:
-        if os.path.exists(tmp_path):
-            try:
-                os.remove(tmp_path)
-            except OSError:
-                # Best-effort temp file cleanup; the outer OSError is returned below.
-                pass
+    _write_json_atomic(path, doc)
 
 
 _KEEP = object()
@@ -743,22 +760,7 @@ def update_file(
             doc["target"]["recent"] = rec_list[:MAX_RECENT]
 
     if trusted is not _KEEP:
-        out_trusted: list[dict[str, Any]] = []
-        if trusted:
-            for item in trusted:
-                if isinstance(item, TrustedEntry):
-                    out_trusted.append({
-                        "path": item.path,
-                        "trusted_at": item.trusted_at,
-                        "verify": item.verify,
-                    })
-                elif isinstance(item, dict):
-                    out_trusted.append({
-                        "path": item["path"],
-                        "trusted_at": item["trusted_at"],
-                        "verify": item.get("verify"),
-                    })
-        doc["trusted"] = out_trusted
+        doc["trusted"] = _serialize_trusted(trusted)
 
     if extra_updates:
         for k, v in extra_updates.items():
@@ -784,25 +786,12 @@ def update_file(
                 new_settings[name] = to_json_value(s, env_text)
         doc["settings"] = new_settings
 
-    folder = os.path.dirname(os.path.abspath(path))
-    if folder:
-        os.makedirs(folder, exist_ok=True)
-
-    tmp_path = path + ".tmp"
-    json_text = json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
+    # Keep makedirs outside the try so a directory-creation failure still raises as before.
+    _ensure_parent_dir(path)
     try:
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            f.write(json_text)
-        os.replace(tmp_path, path)
+        _write_json_atomic(path, doc, ensure_dir=False)
     except OSError as err:
         return f"could not write settings file {path}: {err}"
-    finally:
-        if os.path.exists(tmp_path):
-            try:
-                os.remove(tmp_path)
-            except OSError:
-                # Best-effort temp file cleanup; the outer OSError is returned below.
-                pass
 
     return None
 

@@ -1,6 +1,8 @@
 """
 Tests for SettingsWidget and TargetTrustPage (#056, #067 P3 S2).
 """
+# QT_QPA_PLATFORM: desktop-only (measured 2026-12-23, 1/28 failed offscreen:
+# test_settings_drawing_offscreen_420x600; offscreen font/layout width overflows 420 px; #151).
 
 from __future__ import annotations
 
@@ -1027,6 +1029,20 @@ def test_settings_drawing_offscreen_420x600(app, tmp_path):
         assert w.target_trust_page.scroll_area.widget().height() > 0
 
         # Check labels have NoFrame and no border
+        def _check_page_editors_and_labels(page):
+            for row_w in page.row_widgets:
+                ed = row_w.editor_widget
+                assert ed.isVisible()
+                pt = ed.mapTo(w, QPoint(0, 0))
+                assert 0 <= pt.x(), f"{row_w.setting_name} editor_x {pt.x()} < 0"
+                assert pt.x() + ed.width() <= w.width(), (
+                    f"{row_w.setting_name} editor right edge {pt.x() + ed.width()} > {w.width()}"
+                )
+            for lbl in page.findChildren(QLabel):
+                assert lbl.frameShape() == QFrame.Shape.NoFrame
+                sheet = lbl.styleSheet().lower()
+                assert "border:" not in sheet or "border: none" in sheet or "border: 0" in sheet
+
         for lbl in w.target_trust_page.findChildren(QLabel):
             assert lbl.frameShape() == QFrame.Shape.NoFrame
             sheet = lbl.styleSheet().lower()
@@ -1038,20 +1054,7 @@ def test_settings_drawing_offscreen_420x600(app, tmp_path):
         app.processEvents()
         w.grab()
         assert w.agents_page.scroll_area.widget().height() > 0
-
-        for row_w in w.agents_page.row_widgets:
-            ed = row_w.editor_widget
-            assert ed.isVisible()
-            pt = ed.mapTo(w, QPoint(0, 0))
-            assert 0 <= pt.x(), f"{row_w.setting_name} editor_x {pt.x()} < 0"
-            assert pt.x() + ed.width() <= w.width(), (
-                f"{row_w.setting_name} editor right edge {pt.x() + ed.width()} > {w.width()}"
-            )
-
-        for lbl in w.agents_page.findChildren(QLabel):
-            assert lbl.frameShape() == QFrame.Shape.NoFrame
-            sheet = lbl.styleSheet().lower()
-            assert "border:" not in sheet or "border: none" in sheet or "border: 0" in sheet
+        _check_page_editors_and_labels(w.agents_page)
 
         # 3. Display page (tab 2)
         w.page_stack.setCurrentIndex(2)
@@ -1059,20 +1062,7 @@ def test_settings_drawing_offscreen_420x600(app, tmp_path):
         app.processEvents()
         w.grab()
         assert w.display_page.scroll_area.widget().height() > 0
-
-        for row_w in w.display_page.row_widgets:
-            ed = row_w.editor_widget
-            assert ed.isVisible()
-            pt = ed.mapTo(w, QPoint(0, 0))
-            assert 0 <= pt.x(), f"{row_w.setting_name} editor_x {pt.x()} < 0"
-            assert pt.x() + ed.width() <= w.width(), (
-                f"{row_w.setting_name} editor right edge {pt.x() + ed.width()} > {w.width()}"
-            )
-
-        for lbl in w.display_page.findChildren(QLabel):
-            assert lbl.frameShape() == QFrame.Shape.NoFrame
-            sheet = lbl.styleSheet().lower()
-            assert "border:" not in sheet or "border: none" in sheet or "border: 0" in sheet
+        _check_page_editors_and_labels(w.display_page)
     finally:
         w.close()
 
@@ -1200,6 +1190,21 @@ def test_unfocused_spin_and_combo_ignore_wheel_event(app, tmp_path):
         w.agents_page.refresh()
         app.processEvents()
 
+        def _send_wheel_event(widget):
+            ev = QWheelEvent(
+                QPointF(10, 10),
+                QPointF(10, 10),
+                QPoint(0, 0),
+                QPoint(0, 120),
+                Qt.MouseButton.NoButton,
+                Qt.KeyboardModifier.NoModifier,
+                Qt.ScrollPhase.ScrollUpdate,
+                False,
+            )
+            ev.accept()
+            QCoreApplication.sendEvent(widget, ev)
+            return ev
+
         # 1. Test QComboBox
         combo_row = next(r for r in w.agents_page.row_widgets if r.setting_name == "SHADOW_CURSOR_ORCHESTRATOR_ENGINE")
         combo = combo_row.editor_widget
@@ -1209,18 +1214,7 @@ def test_unfocused_spin_and_combo_ignore_wheel_event(app, tmp_path):
         assert not combo.hasFocus()
 
         initial_combo_text = combo.currentText()
-        wheel_ev1 = QWheelEvent(
-            QPointF(10, 10),
-            QPointF(10, 10),
-            QPoint(0, 0),
-            QPoint(0, 120),
-            Qt.MouseButton.NoButton,
-            Qt.KeyboardModifier.NoModifier,
-            Qt.ScrollPhase.ScrollUpdate,
-            False,
-        )
-        wheel_ev1.accept()
-        QCoreApplication.sendEvent(combo, wheel_ev1)
+        wheel_ev1 = _send_wheel_event(combo)
         assert not wheel_ev1.isAccepted(), "Wheel event on unfocused QComboBox should be ignored"
         assert combo.currentText() == initial_combo_text, "Unfocused QComboBox value must remain unchanged"
 
@@ -1237,18 +1231,7 @@ def test_unfocused_spin_and_combo_ignore_wheel_event(app, tmp_path):
         assert not spin.hasFocus()
 
         initial_spin_val = spin.value()
-        wheel_ev2 = QWheelEvent(
-            QPointF(10, 10),
-            QPointF(10, 10),
-            QPoint(0, 0),
-            QPoint(0, 120),
-            Qt.MouseButton.NoButton,
-            Qt.KeyboardModifier.NoModifier,
-            Qt.ScrollPhase.ScrollUpdate,
-            False,
-        )
-        wheel_ev2.accept()
-        QCoreApplication.sendEvent(spin, wheel_ev2)
+        wheel_ev2 = _send_wheel_event(spin)
         assert not wheel_ev2.isAccepted(), "Wheel event on unfocused QDoubleSpinBox should be ignored"
         assert spin.value() == initial_spin_val, "Unfocused QDoubleSpinBox value must remain unchanged"
     finally:

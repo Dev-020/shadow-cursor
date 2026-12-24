@@ -351,15 +351,17 @@ class ArtifactStore:
         self.folder = Path(folder) if folder is not None else Path(self.config.artifacts_dir)
         self.runs_root = runs_root
 
-    def create(
-        self,
-        title: str,
-        content: str,
-        *,
-        exchange_id: str,
-        session_id: str,
-    ) -> ArtifactRecord:
-        """Creates a new artifact document (v1.md) and records it in the ledger."""
+    @staticmethod
+    def _unlink_quietly(*paths: str | Path) -> None:
+        for path in paths:
+            p = Path(path)
+            if p.exists():
+                try:
+                    p.unlink()
+                except OSError:
+                    pass
+
+    def _check_title(self, title: str) -> str:
         if not isinstance(title, str):
             raise ArtifactRefusal("Title must be a string")
         if "\n" in title or "\r" in title:
@@ -369,7 +371,9 @@ class ArtifactStore:
             raise ArtifactRefusal(
                 f"Title length must be between 1 and {self.config.artifact_title_max_chars} characters"
             )
+        return stripped_title
 
+    def _check_content(self, content: str) -> None:
         if not isinstance(content, str):
             raise ArtifactRefusal("Content must be a string")
         if not (1 <= len(content) <= self.config.artifact_content_max_chars):
@@ -377,10 +381,24 @@ class ArtifactStore:
                 f"Content length must be between 1 and {self.config.artifact_content_max_chars} characters"
             )
 
+    @staticmethod
+    def _check_figure_spec(spec: dict) -> None:
+        if not isinstance(spec, dict):
+            raise ArtifactRefusal("spec must be an object")
+        try:
+            check_spec(spec)
+        except FigureRefusal as e:
+            raise ArtifactRefusal(f"{e.field}: {e.reason}" if e.field else e.reason) from e
+
+    def _check_folder_inside_root(self, artifact_folder: Path) -> None:
+        # Security invariant: write must remain strictly inside artifacts_dir
+        if not artifact_folder.resolve().is_relative_to(self.folder.resolve()):
+            raise ArtifactRefusal("Artifact path resolves outside artifacts directory")
+
+    def _prepare_new_artifact(self, stripped_title: str) -> tuple[str, str, Path]:
         now = datetime.now(timezone.utc).isoformat()
         today = now[:10]
 
-        # Check daily cap
         with ledger.read_txn(self.runs_root) as conn:
             row = conn.execute(
                 "SELECT COUNT(DISTINCT artifact_id) FROM artifacts WHERE substr(created_at, 1, 10) = ?",
@@ -393,40 +411,111 @@ class ArtifactStore:
         artifact_id = str(uuid.uuid4())
         id8 = artifact_id[:8]
         slug = build_slug(stripped_title)
-
         artifact_folder = self.folder / today / f"{slug}-{id8}"
-        # Security invariant: write must remain strictly inside artifacts_dir
-        if not artifact_folder.resolve().is_relative_to(self.folder.resolve()):
-            raise ArtifactRefusal("Artifact path resolves outside artifacts directory")
+        self._check_folder_inside_root(artifact_folder)
+        return artifact_id, now, artifact_folder
 
-        artifact_folder.mkdir(parents=True, exist_ok=True)
-        (artifact_folder / ".preview").mkdir(parents=True, exist_ok=True)
+    def _prepare_update(self, artifact_id: str, *, expected_kind: str) -> tuple[object, int, Path]:
+        with ledger.read_txn(self.runs_root) as conn:
+            row = conn.execute(
+                "SELECT * FROM artifacts WHERE artifact_id = ? ORDER BY version DESC LIMIT 1",
+                (artifact_id,),
+            ).fetchone()
+        if row is None:
+            raise ArtifactRefusal(f"Unknown artifact id: {artifact_id}")
+        if expected_kind == "document" and row["kind"] == "figure":
+            raise ArtifactRefusal(f"Artifact {artifact_id} is a figure, use update_figure instead")
+        if expected_kind == "figure" and row["kind"] != "figure":
+            raise ArtifactRefusal(f"Artifact {artifact_id} is a document, use update_artifact instead")
 
-        target_file = artifact_folder / "v1.md"
-        if target_file.exists():
-            raise ArtifactRefusal(f"Version file {target_file.name} already exists on disk")
+        latest_version = int(row["version"])
+        if latest_version >= self.config.artifact_max_versions:
+            raise ArtifactRefusal(
+                f"Artifact {artifact_id} reached maximum version limit of {self.config.artifact_max_versions}"
+            )
 
-        # Atomic write
+        next_version = latest_version + 1
+        artifact_folder = Path(row["path"]).parent
+        self._check_folder_inside_root(artifact_folder)
+        return row, next_version, artifact_folder
+
+    @classmethod
+    def _atomic_write_text(
+        cls,
+        folder: Path,
+        target: Path,
+        text: str,
+        *,
+        suffix: str = "",
+        rollback_files: tuple[Path, ...] = (),
+    ) -> None:
         temp_file = tempfile.NamedTemporaryFile(
-            dir=artifact_folder, delete=False, mode="w", encoding="utf-8"
+            dir=folder, delete=False, mode="w", encoding="utf-8", suffix=suffix
         )
         try:
-            temp_file.write(content)
+            temp_file.write(text)
             temp_file.flush()
             os.fsync(temp_file.fileno())
             temp_file.close()
-            os.replace(temp_file.name, target_file)
+            os.replace(temp_file.name, target)
         except Exception:
-            if os.path.exists(temp_file.name):
-                try:
-                    os.unlink(temp_file.name)
-                except OSError:
-                    pass
+            cls._unlink_quietly(temp_file.name, *rollback_files)
             raise
 
-        size = len(content.encode("utf-8"))
-        first_line = extract_first_line(content)
+    @classmethod
+    def _render_figure_files(
+        cls,
+        artifact_folder: Path,
+        spec: dict,
+        target_png: Path,
+        target_thumb: Path,
+        target_json: Path,
+        drawer,
+    ) -> None:
+        temp_png = tempfile.NamedTemporaryFile(dir=artifact_folder, suffix=".png", delete=False)
+        temp_png.close()
+        temp_thumb = tempfile.NamedTemporaryFile(dir=artifact_folder, suffix=".thumb.png", delete=False)
+        temp_thumb.close()
 
+        draw_res = drawer(spec, temp_png.name, temp_thumb.name)
+        if not draw_res.get("ok"):
+            cls._unlink_quietly(temp_png.name, temp_thumb.name)
+            field = draw_res.get("field", "drawing")
+            reason = draw_res.get("reason", "drawing failed")
+            raise ArtifactRefusal(f"{field}: {reason}" if field else reason)
+
+        os.replace(temp_png.name, target_png)
+        os.replace(temp_thumb.name, target_thumb)
+
+        try:
+            spec_json = json.dumps(spec, indent=2)
+        except Exception:
+            cls._unlink_quietly(target_png, target_thumb)
+            raise
+
+        cls._atomic_write_text(
+            artifact_folder,
+            target_json,
+            spec_json,
+            suffix=".json",
+            rollback_files=(target_png, target_thumb),
+        )
+
+    def _insert_and_record(
+        self,
+        *,
+        artifact_id: str,
+        version: int,
+        kind: str,
+        title: str,
+        path: Path,
+        size: int,
+        first_line: str,
+        created_at: str,
+        exchange_id: str,
+        session_id: str,
+        rollback_files: tuple[Path, ...],
+    ) -> ArtifactRecord:
         try:
             with ledger.write_txn(self.runs_root) as conn:
                 conn.execute(
@@ -438,38 +527,72 @@ class ArtifactStore:
                     """,
                     (
                         artifact_id,
-                        1,
-                        "document",
-                        stripped_title,
-                        str(target_file),
+                        version,
+                        kind,
+                        title,
+                        str(path),
                         size,
                         first_line,
-                        now,
+                        created_at,
                         exchange_id,
                         session_id,
                         "middleman",
                     ),
                 )
         except Exception:
-            if target_file.exists():
-                try:
-                    target_file.unlink()
-                except OSError:
-                    pass
+            self._unlink_quietly(*rollback_files)
             raise
 
         return ArtifactRecord(
             artifact_id=artifact_id,
+            version=version,
+            kind=kind,
+            title=title,
+            path=str(path),
+            size=size,
+            first_line=first_line,
+            created_at=created_at,
+            exchange_id=exchange_id,
+            session_id=session_id,
+            agent="middleman",
+        )
+
+    def create(
+        self,
+        title: str,
+        content: str,
+        *,
+        exchange_id: str,
+        session_id: str,
+    ) -> ArtifactRecord:
+        """Creates a new artifact document (v1.md) and records it in the ledger."""
+        stripped_title = self._check_title(title)
+        self._check_content(content)
+        artifact_id, now, artifact_folder = self._prepare_new_artifact(stripped_title)
+
+        artifact_folder.mkdir(parents=True, exist_ok=True)
+        (artifact_folder / ".preview").mkdir(parents=True, exist_ok=True)
+
+        target_file = artifact_folder / "v1.md"
+        if target_file.exists():
+            raise ArtifactRefusal(f"Version file {target_file.name} already exists on disk")
+
+        self._atomic_write_text(artifact_folder, target_file, content)
+        size = len(content.encode("utf-8"))
+        first_line = extract_first_line(content)
+
+        return self._insert_and_record(
+            artifact_id=artifact_id,
             version=1,
             kind="document",
             title=stripped_title,
-            path=str(target_file),
+            path=target_file,
             size=size,
             first_line=first_line,
             created_at=now,
             exchange_id=exchange_id,
             session_id=session_id,
-            agent="middleman",
+            rollback_files=(target_file,),
         )
 
     def update(
@@ -481,104 +604,31 @@ class ArtifactStore:
         session_id: str,
     ) -> ArtifactRecord:
         """Adds a new version to an existing artifact document (never overwrites)."""
-        if not isinstance(content, str):
-            raise ArtifactRefusal("Content must be a string")
-        if not (1 <= len(content) <= self.config.artifact_content_max_chars):
-            raise ArtifactRefusal(
-                f"Content length must be between 1 and {self.config.artifact_content_max_chars} characters"
-            )
-
-        with ledger.read_txn(self.runs_root) as conn:
-            row = conn.execute(
-                "SELECT * FROM artifacts WHERE artifact_id = ? ORDER BY version DESC LIMIT 1",
-                (artifact_id,),
-            ).fetchone()
-        if row is None:
-            raise ArtifactRefusal(f"Unknown artifact id: {artifact_id}")
-        if row["kind"] == "figure":
-            raise ArtifactRefusal(f"Artifact {artifact_id} is a figure, use update_figure instead")
-
-        latest_version = int(row["version"])
-        if latest_version >= self.config.artifact_max_versions:
-            raise ArtifactRefusal(
-                f"Artifact {artifact_id} reached maximum version limit of {self.config.artifact_max_versions}"
-            )
-
-        next_version = latest_version + 1
-        artifact_folder = Path(row["path"]).parent
-        if not artifact_folder.resolve().is_relative_to(self.folder.resolve()):
-            raise ArtifactRefusal("Artifact path resolves outside artifacts directory")
+        self._check_content(content)
+        row, next_version, artifact_folder = self._prepare_update(artifact_id, expected_kind="document")
 
         target_file = artifact_folder / f"v{next_version}.md"
         if target_file.exists():
             raise ArtifactRefusal(f"Version file {target_file.name} already exists on disk")
 
-        # Atomic write
-        temp_file = tempfile.NamedTemporaryFile(
-            dir=artifact_folder, delete=False, mode="w", encoding="utf-8"
-        )
-        try:
-            temp_file.write(content)
-            temp_file.flush()
-            os.fsync(temp_file.fileno())
-            temp_file.close()
-            os.replace(temp_file.name, target_file)
-        except Exception:
-            if os.path.exists(temp_file.name):
-                try:
-                    os.unlink(temp_file.name)
-                except OSError:
-                    pass
-            raise
-
+        self._atomic_write_text(artifact_folder, target_file, content)
         title = row["title"]
         size = len(content.encode("utf-8"))
         first_line = extract_first_line(content)
         now = datetime.now(timezone.utc).isoformat()
 
-        try:
-            with ledger.write_txn(self.runs_root) as conn:
-                conn.execute(
-                    """
-                    INSERT INTO artifacts (
-                        artifact_id, version, kind, title, path, size, first_line,
-                        created_at, exchange_id, session_id, agent
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        artifact_id,
-                        next_version,
-                        "document",
-                        title,
-                        str(target_file),
-                        size,
-                        first_line,
-                        now,
-                        exchange_id,
-                        session_id,
-                        "middleman",
-                    ),
-                )
-        except Exception:
-            if target_file.exists():
-                try:
-                    target_file.unlink()
-                except OSError:
-                    pass
-            raise
-
-        return ArtifactRecord(
+        return self._insert_and_record(
             artifact_id=artifact_id,
             version=next_version,
             kind="document",
             title=title,
-            path=str(target_file),
+            path=target_file,
             size=size,
             first_line=first_line,
             created_at=now,
             exchange_id=exchange_id,
             session_id=session_id,
-            agent="middleman",
+            rollback_files=(target_file,),
         )
 
     def create_figure(
@@ -591,45 +641,9 @@ class ArtifactStore:
         _drawer: Callable[[dict, str, str], dict] | None = None,
     ) -> ArtifactRecord:
         """Creates a new figure artifact (v1.json, v1.png, v1.thumb.png) and records it in the ledger."""
-        if not isinstance(title, str):
-            raise ArtifactRefusal("Title must be a string")
-        if "\n" in title or "\r" in title:
-            raise ArtifactRefusal("Title must be a single line")
-        stripped_title = title.strip()
-        if not (1 <= len(stripped_title) <= self.config.artifact_title_max_chars):
-            raise ArtifactRefusal(
-                f"Title length must be between 1 and {self.config.artifact_title_max_chars} characters"
-            )
-
-        if not isinstance(spec, dict):
-            raise ArtifactRefusal("spec must be an object")
-
-        # Validate spec upfront
-        try:
-            check_spec(spec)
-        except FigureRefusal as e:
-            raise ArtifactRefusal(f"{e.field}: {e.reason}" if e.field else e.reason) from e
-
-        now = datetime.now(timezone.utc).isoformat()
-        today = now[:10]
-
-        # Check daily cap
-        with ledger.read_txn(self.runs_root) as conn:
-            row = conn.execute(
-                "SELECT COUNT(DISTINCT artifact_id) FROM artifacts WHERE substr(created_at, 1, 10) = ?",
-                (today,),
-            ).fetchone()
-            count = row[0] if row else 0
-        if count >= self.config.artifact_daily_cap:
-            raise ArtifactRefusal(f"Daily limit of {self.config.artifact_daily_cap} artifacts reached")
-
-        artifact_id = str(uuid.uuid4())
-        id8 = artifact_id[:8]
-        slug = build_slug(stripped_title)
-
-        artifact_folder = self.folder / today / f"{slug}-{id8}"
-        if not artifact_folder.resolve().is_relative_to(self.folder.resolve()):
-            raise ArtifactRefusal("Artifact path resolves outside artifacts directory")
+        stripped_title = self._check_title(title)
+        self._check_figure_spec(spec)
+        artifact_id, now, artifact_folder = self._prepare_new_artifact(stripped_title)
 
         target_png = artifact_folder / "v1.png"
         target_thumb = artifact_folder / "v1.thumb.png"
@@ -638,98 +652,24 @@ class ArtifactStore:
             raise ArtifactRefusal("Version file v1 already exists on disk")
 
         artifact_folder.mkdir(parents=True, exist_ok=True)
-
-        drawer = _drawer or draw_figure
-        temp_png = tempfile.NamedTemporaryFile(dir=artifact_folder, suffix=".png", delete=False)
-        temp_png.close()
-        temp_thumb = tempfile.NamedTemporaryFile(dir=artifact_folder, suffix=".thumb.png", delete=False)
-        temp_thumb.close()
-
-        draw_res = drawer(spec, temp_png.name, temp_thumb.name)
-        if not draw_res.get("ok"):
-            for temp_p in (temp_png.name, temp_thumb.name):
-                if os.path.exists(temp_p):
-                    try:
-                        os.unlink(temp_p)
-                    except OSError:
-                        pass
-            field = draw_res.get("field", "drawing")
-            reason = draw_res.get("reason", "drawing failed")
-            raise ArtifactRefusal(f"{field}: {reason}" if field else reason)
-
-        # Move rendered images into place
-        os.replace(temp_png.name, target_png)
-        os.replace(temp_thumb.name, target_thumb)
-
-        # Write formatted spec JSON
-        temp_json = tempfile.NamedTemporaryFile(dir=artifact_folder, mode="w", encoding="utf-8", suffix=".json", delete=False)
-        try:
-            temp_json.write(json.dumps(spec, indent=2))
-            temp_json.flush()
-            os.fsync(temp_json.fileno())
-            temp_json.close()
-            os.replace(temp_json.name, target_json)
-        except Exception:
-            if os.path.exists(temp_json.name):
-                try:
-                    os.unlink(temp_json.name)
-                except OSError:
-                    pass
-            for f in (target_png, target_thumb):
-                if f.exists():
-                    try:
-                        f.unlink()
-                    except OSError:
-                        pass
-            raise
-
+        self._render_figure_files(
+            artifact_folder, spec, target_png, target_thumb, target_json, _drawer or draw_figure
+        )
         size = target_png.stat().st_size
         first_line = stripped_title if stripped_title else "Figure"
 
-        try:
-            with ledger.write_txn(self.runs_root) as conn:
-                conn.execute(
-                    """
-                    INSERT INTO artifacts (
-                        artifact_id, version, kind, title, path, size, first_line,
-                        created_at, exchange_id, session_id, agent
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        artifact_id,
-                        1,
-                        "figure",
-                        stripped_title,
-                        str(target_png),
-                        size,
-                        first_line,
-                        now,
-                        exchange_id,
-                        session_id,
-                        "middleman",
-                    ),
-                )
-        except Exception:
-            for f in (target_png, target_thumb, target_json):
-                if f.exists():
-                    try:
-                        f.unlink()
-                    except OSError:
-                        pass
-            raise
-
-        return ArtifactRecord(
+        return self._insert_and_record(
             artifact_id=artifact_id,
             version=1,
             kind="figure",
             title=stripped_title,
-            path=str(target_png),
+            path=target_png,
             size=size,
             first_line=first_line,
             created_at=now,
             exchange_id=exchange_id,
             session_id=session_id,
-            agent="middleman",
+            rollback_files=(target_png, target_thumb, target_json),
         )
 
     def update_figure(
@@ -742,35 +682,8 @@ class ArtifactStore:
         _drawer: Callable[[dict, str, str], dict] | None = None,
     ) -> ArtifactRecord:
         """Adds a new version to an existing figure artifact."""
-        if not isinstance(spec, dict):
-            raise ArtifactRefusal("spec must be an object")
-
-        try:
-            check_spec(spec)
-        except FigureRefusal as e:
-            raise ArtifactRefusal(f"{e.field}: {e.reason}" if e.field else e.reason) from e
-
-        with ledger.read_txn(self.runs_root) as conn:
-            row = conn.execute(
-                "SELECT * FROM artifacts WHERE artifact_id = ? ORDER BY version DESC LIMIT 1",
-                (artifact_id,),
-            ).fetchone()
-        if row is None:
-            raise ArtifactRefusal(f"Unknown artifact id: {artifact_id}")
-
-        if row["kind"] != "figure":
-            raise ArtifactRefusal(f"Artifact {artifact_id} is a document, use update_artifact instead")
-
-        latest_version = int(row["version"])
-        if latest_version >= self.config.artifact_max_versions:
-            raise ArtifactRefusal(
-                f"Artifact {artifact_id} reached maximum version limit of {self.config.artifact_max_versions}"
-            )
-
-        next_version = latest_version + 1
-        artifact_folder = Path(row["path"]).parent
-        if not artifact_folder.resolve().is_relative_to(self.folder.resolve()):
-            raise ArtifactRefusal("Artifact path resolves outside artifacts directory")
+        self._check_figure_spec(spec)
+        row, next_version, artifact_folder = self._prepare_update(artifact_id, expected_kind="figure")
 
         target_png = artifact_folder / f"v{next_version}.png"
         target_thumb = artifact_folder / f"v{next_version}.thumb.png"
@@ -778,97 +691,26 @@ class ArtifactStore:
         if target_png.exists() or target_thumb.exists() or target_json.exists():
             raise ArtifactRefusal(f"Version file v{next_version} already exists on disk")
 
-        drawer = _drawer or draw_figure
-        temp_png = tempfile.NamedTemporaryFile(dir=artifact_folder, suffix=".png", delete=False)
-        temp_png.close()
-        temp_thumb = tempfile.NamedTemporaryFile(dir=artifact_folder, suffix=".thumb.png", delete=False)
-        temp_thumb.close()
-
-        draw_res = drawer(spec, temp_png.name, temp_thumb.name)
-        if not draw_res.get("ok"):
-            for temp_p in (temp_png.name, temp_thumb.name):
-                if os.path.exists(temp_p):
-                    try:
-                        os.unlink(temp_p)
-                    except OSError:
-                        pass
-            field = draw_res.get("field", "drawing")
-            reason = draw_res.get("reason", "drawing failed")
-            raise ArtifactRefusal(f"{field}: {reason}" if field else reason)
-
-        os.replace(temp_png.name, target_png)
-        os.replace(temp_thumb.name, target_thumb)
-
-        temp_json = tempfile.NamedTemporaryFile(dir=artifact_folder, mode="w", encoding="utf-8", suffix=".json", delete=False)
-        try:
-            temp_json.write(json.dumps(spec, indent=2))
-            temp_json.flush()
-            os.fsync(temp_json.fileno())
-            temp_json.close()
-            os.replace(temp_json.name, target_json)
-        except Exception:
-            if os.path.exists(temp_json.name):
-                try:
-                    os.unlink(temp_json.name)
-                except OSError:
-                    pass
-            for f in (target_png, target_thumb):
-                if f.exists():
-                    try:
-                        f.unlink()
-                    except OSError:
-                        pass
-            raise
-
+        self._render_figure_files(
+            artifact_folder, spec, target_png, target_thumb, target_json, _drawer or draw_figure
+        )
         title = row["title"]
         size = target_png.stat().st_size
         first_line = row["first_line"] or title or "Figure"
         now = datetime.now(timezone.utc).isoformat()
 
-        try:
-            with ledger.write_txn(self.runs_root) as conn:
-                conn.execute(
-                    """
-                    INSERT INTO artifacts (
-                        artifact_id, version, kind, title, path, size, first_line,
-                        created_at, exchange_id, session_id, agent
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        artifact_id,
-                        next_version,
-                        "figure",
-                        title,
-                        str(target_png),
-                        size,
-                        first_line,
-                        now,
-                        exchange_id,
-                        session_id,
-                        "middleman",
-                    ),
-                )
-        except Exception:
-            for f in (target_png, target_thumb, target_json):
-                if f.exists():
-                    try:
-                        f.unlink()
-                    except OSError:
-                        pass
-            raise
-
-        return ArtifactRecord(
+        return self._insert_and_record(
             artifact_id=artifact_id,
             version=next_version,
             kind="figure",
             title=title,
-            path=str(target_png),
+            path=target_png,
             size=size,
             first_line=first_line,
             created_at=now,
             exchange_id=exchange_id,
             session_id=session_id,
-            agent="middleman",
+            rollback_files=(target_png, target_thumb, target_json),
         )
 
     def list(self, limit: int = 20) -> list[ArtifactRecord]:
@@ -921,23 +763,7 @@ class ArtifactStore:
         preview_dir.mkdir(parents=True, exist_ok=True)
         preview_file = preview_dir / source_path.name
 
-        temp_file = tempfile.NamedTemporaryFile(
-            dir=preview_dir, delete=False, mode="w", encoding="utf-8"
-        )
-        try:
-            temp_file.write(preview_text)
-            temp_file.flush()
-            os.fsync(temp_file.fileno())
-            temp_file.close()
-            os.replace(temp_file.name, preview_file)
-        except Exception:
-            if os.path.exists(temp_file.name):
-                try:
-                    os.unlink(temp_file.name)
-                except OSError:
-                    pass
-            raise
-
+        self._atomic_write_text(preview_dir, preview_file, preview_text)
         return preview_file
 
     def versions(self, artifact_id: str) -> list[ArtifactRecord]:

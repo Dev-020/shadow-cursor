@@ -690,7 +690,7 @@ class TargetTrustPage(QWidget):
         def worker() -> None:
             try:
                 res = fn()
-            except Exception as e:
+            except Exception as e:  # Returned in the result dict for the UI to display.
                 res = {"refused": f"{type(e).__name__}: {e}"}
             self._action_done.emit(what, context, res)
 
@@ -827,35 +827,26 @@ class TargetTrustPage(QWidget):
             else:
                 w.switch_btn = None
 
+            def _make_row_btn(label: str, slot: Callable[[], Any]) -> QPushButton:
+                btn = QPushButton(label, w)
+                btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                btn.setStyleSheet(btn_style)
+                btn.setEnabled(not self._action_in_flight)
+                btn.clicked.connect(lambda _=False, fn=slot: fn())
+                row_layout.addWidget(btn)
+                return btn
+
             # Trust… / Review… button
             if not row.trusted:
-                trust_btn = QPushButton("Trust…", w)
-                trust_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-                trust_btn.setStyleSheet(btn_style)
-                trust_btn.setEnabled(not self._action_in_flight)
-                trust_btn.clicked.connect(lambda _, p=row.path: self.show_review(p))
-                w.trust_btn = trust_btn
+                w.trust_btn = _make_row_btn("Trust…", lambda p=row.path: self.show_review(p))
                 w.review_btn = None
-                row_layout.addWidget(trust_btn)
             else:
-                review_btn = QPushButton("Review…", w)
-                review_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-                review_btn.setStyleSheet(btn_style)
-                review_btn.setEnabled(not self._action_in_flight)
-                review_btn.clicked.connect(lambda _, p=row.path: self.show_review(p))
-                w.review_btn = review_btn
+                w.review_btn = _make_row_btn("Review…", lambda p=row.path: self.show_review(p))
                 w.trust_btn = None
-                row_layout.addWidget(review_btn)
 
             # Revoke button (only for trusted)
             if row.trusted:
-                revoke_btn = QPushButton("Revoke", w)
-                revoke_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-                revoke_btn.setStyleSheet(btn_style)
-                revoke_btn.setEnabled(not self._action_in_flight)
-                revoke_btn.clicked.connect(lambda _, p=row.path: self._on_revoke_clicked(p))
-                w.revoke_btn = revoke_btn
-                row_layout.addWidget(revoke_btn)
+                w.revoke_btn = _make_row_btn("Revoke", lambda p=row.path: self._on_revoke_clicked(p))
             else:
                 w.revoke_btn = None
 

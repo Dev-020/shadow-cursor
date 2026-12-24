@@ -4,6 +4,8 @@ arrives after the answer (Claude shows its answer ~1 s before the turn's `result
 Drives PromptBarWindow through the engine signals; no CLI processes are started.
 Run: python -m pytest tests/test_response_card.py
 """
+# QT_QPA_PLATFORM: desktop-only (measured 2026-12-23, 1/31 failed offscreen:
+# test_response_card_paragraph_and_list_margins; font/margin metrics differ from Win32; #151).
 
 import os
 import queue
@@ -593,6 +595,35 @@ def test_response_card_wraps_long_code_lines(app, bar):
         while block.isValid():
             assert not block.blockFormat().nonBreakableLines()
             block = block.next()
+    finally:
+        card.dismiss()
+
+
+def test_response_card_leash_tick_logs_cursor_error_once(app, bar, monkeypatch, capsys):
+    """#147 P1: a repeating leash-tick failure logs one fixed line (type only, no exception text)."""
+    import src.prompt_bar as pb
+    import src.transcript as tr
+
+    monkeypatch.setattr(tr, "_logged_failures", set())
+
+    def fail_cursor():
+        raise RuntimeError("secret per-event detail")
+
+    monkeypatch.setattr(pb.win32gui, "GetCursorPos", fail_cursor)
+    card = bar.response_card
+    try:
+        card.set_card_mode(is_capsule=True, width=420)
+        card.show_response("claude", "Hello.", duration_sec=5.0)
+        capsys.readouterr()
+        for _ in range(5):
+            card._on_leash_tick()
+        lines = [
+            ln for ln in capsys.readouterr().out.splitlines()
+            if "ResponseCard._on_leash_tick GetCursorPos failed" in ln
+        ]
+        assert len(lines) == 1
+        assert "(RuntimeError)" in lines[0]
+        assert "secret per-event detail" not in lines[0]
     finally:
         card.dismiss()
 

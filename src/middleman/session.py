@@ -40,17 +40,15 @@ Imports PyQt6 through `cli_session`, like the orchestration sessions do.
 
 from __future__ import annotations
 
-import json
 import os
 import re
-import threading
 import time
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional
 
-from src.cli_session import EngineSignals, log
-from src.transcript import log_once
+from src.cli_session import EngineSignals, extract_pi_text_blocks, log
+from src.transcript import RawStreamLog
 from src.config import BRIDGE_CONFIG, ENGINE_CONFIG, MIDDLEMAN_CONFIG, EngineConfig, MiddlemanConfig, with_ollama_hint
 from src.engine_profiles import (
     AGENT_MCP_SERVER_NAME,
@@ -287,12 +285,16 @@ class MiddlemanSession(AgentSession):
         self._agy_context: Optional[int] = None
         self._pi_context: Optional[int] = None
         self._instructions_sent = False  # AGY takes no system prompt: the first turn carries them
-        self._raw = None
-        self._raw_done = False
-        self._raw_lock = threading.Lock()
         super().__init__(
             MIDDLEMAN_AGENT_LABEL, events, engine, None,
             turn_timeout_sec=config.turn_timeout_sec, engine_config=engine_config, signals=signals,
+        )
+        self._raw_log = RawStreamLog(
+            self.raw_stream_path,
+            self.name,
+            kind="raw stream",
+            log_fn=log,
+            close_error_label="middleman session",
         )
         if self.engine in ("claude", "pi"):
             self.ready_on_spawn = True
@@ -413,182 +415,190 @@ class MiddlemanSession(AgentSession):
             error = with_ollama_hint(error, self.config)
         super()._complete_turn(proc, response, error, summary)
 
+    @staticmethod
+    def _append_pi_chunk(turn, text: str, *, mark_delta: bool = False) -> None:
+        if mark_delta:
+            turn._pi_curr_had_delta = True
+        if not hasattr(turn, "_pi_curr_chunks"):
+            turn._pi_curr_chunks = []
+        turn._pi_curr_chunks.append(text)
+
+    @staticmethod
+    def _pi_tool_error_detail(result: Dict[str, Any]) -> str:
+        content = result.get("content") or []
+        if isinstance(content, list):
+            return "".join(
+                b.get("text", "")
+                for b in content
+                if isinstance(b, dict) and b.get("type") == "text"
+            )
+        if isinstance(content, str):
+            return content
+        return str(content)
+
     def _handle_pi_event(self, proc, data: Dict[str, Any]):
         event_type = data.get("type")
         if event_type == "response":
-            if data.get("command") == "prompt":
-                if data.get("success") is False:
-                    error = data.get("error") or "Prompt rejected by Pi"
-                    self._complete_turn(proc, None, str(error))
-                else:
-                    resp_data = data.get("data")
-                    disp = resp_data.get("disposition") if isinstance(resp_data, dict) else None
-                    if disp in ("handled", "queued"):
-                        self._complete_turn(
-                            proc,
-                            None,
-                            f"Pi {disp} the prompt without starting a run.",
-                        )
-            return
+            self._handle_pi_response(proc, data)
+        elif event_type == "message_start":
+            self._handle_pi_message_start(proc, data)
+        elif event_type == "message_update":
+            self._handle_pi_message_update(proc, data)
+        elif event_type == "tool_execution_start":
+            self._handle_pi_tool_start(proc, data)
+        elif event_type == "tool_execution_end":
+            self._handle_pi_tool_end(data)
+        elif event_type == "message_end":
+            self._handle_pi_message_end(proc, data)
+        elif event_type in ("auto_retry_start", "auto_retry_end"):
+            self._handle_pi_retry(proc, data, event_type)
+        elif event_type == "agent_settled":
+            self._handle_pi_agent_settled(proc, data)
 
-        if event_type == "message_start":
-            msg = data.get("message") or {}
-            if msg.get("role") == "assistant":
-                turn = self._current_turn_for(proc)
-                if turn:
-                    turn._pi_curr_chunks = []
-                    turn._pi_curr_had_delta = False
-                    turn._pi_filter = ThinkingTagFilter()
+    def _handle_pi_response(self, proc, data: Dict[str, Any]) -> None:
+        if data.get("command") != "prompt":
             return
-
-        if event_type == "message_update":
-            ev = data.get("assistantMessageEvent") or {}
-            ev_type = ev.get("type")
-            if ev_type in ("thinking_delta", "thinking_start", "thinking_end"):
-                return
-            if ev_type == "text_delta" or (not ev_type and ("delta" in ev or "text" in ev)):
-                text = ev.get("delta") or ev.get("text") or ""
-                turn = self._current_turn_for(proc)
-                if turn is not None:
-                    tag_filter = getattr(turn, "_pi_filter", None)
-                    if tag_filter is None:
-                        tag_filter = ThinkingTagFilter()
-                        turn._pi_filter = tag_filter
-                    filtered = tag_filter.process(text)
-                elif "<think>" in text or "</think>" in text:
-                    filtered = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
-                    filtered = filtered.replace("<think>", "").replace("</think>", "")
-                else:
-                    filtered = text
-                if filtered:
-                    self._on_text(filtered)
-                    if turn:
-                        turn._pi_curr_had_delta = True
-                        if not hasattr(turn, "_pi_curr_chunks"):
-                            turn._pi_curr_chunks = []
-                        turn._pi_curr_chunks.append(filtered)
+        if data.get("success") is False:
+            error = data.get("error") or "Prompt rejected by Pi"
+            self._complete_turn(proc, None, str(error))
             return
+        resp_data = data.get("data")
+        disp = resp_data.get("disposition") if isinstance(resp_data, dict) else None
+        if disp in ("handled", "queued"):
+            self._complete_turn(proc, None, f"Pi {disp} the prompt without starting a run.")
 
-        if event_type == "tool_execution_start":
-            raw_name = data.get("toolName") or data.get("name")
-            tool_name = real_tool_name(raw_name)
-            call_id = data.get("toolCallId") or data.get("id") or tool_name
-            turn = self._current_turn_for(proc)
-            key = ("pi_tool", call_id)
+    def _handle_pi_message_start(self, proc, data: Dict[str, Any]) -> None:
+        msg = data.get("message") or {}
+        if msg.get("role") != "assistant":
+            return
+        turn = self._current_turn_for(proc)
+        if turn:
+            turn._pi_curr_chunks = []
+            turn._pi_curr_had_delta = False
+            turn._pi_filter = ThinkingTagFilter()
+
+    def _filter_pi_delta(self, turn, text: str) -> str:
+        if turn is not None:
+            tag_filter = getattr(turn, "_pi_filter", None)
+            if tag_filter is None:
+                tag_filter = ThinkingTagFilter()
+                turn._pi_filter = tag_filter
+            return tag_filter.process(text)
+        if "<think>" in text or "</think>" in text:
+            filtered = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
+            return filtered.replace("<think>", "").replace("</think>", "")
+        return text
+
+    def _handle_pi_message_update(self, proc, data: Dict[str, Any]) -> None:
+        ev = data.get("assistantMessageEvent") or {}
+        ev_type = ev.get("type")
+        if ev_type in ("thinking_delta", "thinking_start", "thinking_end"):
+            return
+        if not (ev_type == "text_delta" or (not ev_type and ("delta" in ev or "text" in ev))):
+            return
+        text = ev.get("delta") or ev.get("text") or ""
+        turn = self._current_turn_for(proc)
+        filtered = self._filter_pi_delta(turn, text)
+        if filtered:
+            self._on_text(filtered)
             if turn:
-                if key not in turn.announced_steps:
-                    turn.announced_steps.add(key)
-                    turn.tools.append(tool_name)
-                    self._report_tool_use(tool_name)
-                    self._forward("on_tool_call", tool_name)
-            else:
-                self._forward("on_tool_call", tool_name)
-            return
+                self._append_pi_chunk(turn, filtered, mark_delta=True)
 
-        if event_type == "tool_execution_end":
-            if data.get("isError"):
-                result = data.get("result") or {}
-                content = result.get("content") or []
-                if isinstance(content, list):
-                    texts = [
-                        b.get("text", "")
-                        for b in content
-                        if isinstance(b, dict) and b.get("type") == "text"
-                    ]
-                    detail = "".join(texts)
-                elif isinstance(content, str):
-                    detail = content
-                else:
-                    detail = str(content)
-                if self.permission_problem.search(detail):
-                    tool_name = real_tool_name(data.get("toolName") or data.get("name"))
-                    self._report_denial(tool_name, detail)
+    def _handle_pi_tool_start(self, proc, data: Dict[str, Any]) -> None:
+        raw_name = data.get("toolName") or data.get("name")
+        tool_name = real_tool_name(raw_name)
+        call_id = data.get("toolCallId") or data.get("id") or tool_name
+        turn = self._current_turn_for(proc)
+        if not turn:
+            self._forward("on_tool_call", tool_name)
             return
+        key = ("pi_tool", call_id)
+        if key not in turn.announced_steps:
+            turn.announced_steps.add(key)
+            turn.tools.append(tool_name)
+            self._report_tool_use(tool_name)
+            self._forward("on_tool_call", tool_name)
 
-        if event_type == "message_end":
-            msg = data.get("message") or {}
-            if msg.get("role") != "assistant":
-                return
-            usage = msg.get("usage") or data.get("usage")
-            if usage:
-                tokens = self.adapter.extract_context_tokens(usage)
-                if tokens:
-                    with self.lock:
-                        self._pi_context = tokens
-            turn = self._current_turn_for(proc)
+    def _handle_pi_tool_end(self, data: Dict[str, Any]) -> None:
+        if not data.get("isError"):
+            return
+        detail = self._pi_tool_error_detail(data.get("result") or {})
+        if self.permission_problem.search(detail):
+            tool_name = real_tool_name(data.get("toolName") or data.get("name"))
+            self._report_denial(tool_name, detail)
+
+    def _finish_pi_message_turn(self, turn, msg: Dict[str, Any]) -> None:
+        tag_filter = getattr(turn, "_pi_filter", None)
+        if tag_filter:
+            flushed = tag_filter.flush()
+            if flushed:
+                self._on_text(flushed)
+                self._append_pi_chunk(turn, flushed)
+        if not getattr(turn, "_pi_curr_had_delta", False):
+            fb_parts = extract_pi_text_blocks(msg.get("content") or [])
+            if fb_parts:
+                fb_text = "".join(fb_parts).strip()
+                fb_text = (
+                    re.sub(r"<think>.*?</think>", "", fb_text, flags=re.DOTALL)
+                    .replace("<think>", "")
+                    .replace("</think>", "")
+                    .strip()
+                )
+                if fb_text:
+                    self._on_text(fb_text)
+                    self._append_pi_chunk(turn, fb_text)
+        msg_text = "".join(getattr(turn, "_pi_curr_chunks", [])).strip()
+        if msg_text:
+            turn._pi_last_assistant_text = msg_text
+        turn._pi_curr_chunks = []
+        turn._pi_curr_had_delta = False
+
+    def _handle_pi_message_end(self, proc, data: Dict[str, Any]) -> None:
+        msg = data.get("message") or {}
+        if msg.get("role") != "assistant":
+            return
+        usage = msg.get("usage") or data.get("usage")
+        if usage:
+            tokens = self.adapter.extract_context_tokens(usage)
+            if tokens:
+                with self.lock:
+                    self._pi_context = tokens
+        turn = self._current_turn_for(proc)
+        if turn:
+            self._finish_pi_message_turn(turn, msg)
+        stop_reason = msg.get("stopReason")
+        if stop_reason in ("error", "aborted"):
+            err = msg.get("errorMessage") or f"assistant {stop_reason}"
             if turn:
-                tag_filter = getattr(turn, "_pi_filter", None)
-                if tag_filter:
-                    flushed = tag_filter.flush()
-                    if flushed:
-                        self._on_text(flushed)
-                        if not hasattr(turn, "_pi_curr_chunks"):
-                            turn._pi_curr_chunks = []
-                        turn._pi_curr_chunks.append(flushed)
-                if not getattr(turn, "_pi_curr_had_delta", False):
-                    content = msg.get("content") or []
-                    fb_parts = []
-                    if isinstance(content, str) and content:
-                        fb_parts.append(content)
-                    elif isinstance(content, list):
-                        for block in content:
-                            if isinstance(block, dict) and block.get("type") == "text":
-                                txt = block.get("text", "")
-                                if txt:
-                                    fb_parts.append(txt)
-                            elif isinstance(block, str) and block:
-                                fb_parts.append(block)
-                    if fb_parts:
-                        fb_text = "".join(fb_parts).strip()
-                        fb_text = re.sub(r"<think>.*?</think>", "", fb_text, flags=re.DOTALL).replace("<think>", "").replace("</think>", "").strip()
-                        if fb_text:
-                            self._on_text(fb_text)
-                            if not hasattr(turn, "_pi_curr_chunks"):
-                                turn._pi_curr_chunks = []
-                            turn._pi_curr_chunks.append(fb_text)
-                msg_text = "".join(getattr(turn, "_pi_curr_chunks", [])).strip()
-                if msg_text:
-                    turn._pi_last_assistant_text = msg_text
-                turn._pi_curr_chunks = []
-                turn._pi_curr_had_delta = False
+                turn.error = str(err)
 
-            stop_reason = msg.get("stopReason")
-            if stop_reason in ("error", "aborted"):
-                err = msg.get("errorMessage") or f"assistant {stop_reason}"
-                if turn:
-                    turn.error = str(err)
-            return
-
+    def _handle_pi_retry(self, proc, data: Dict[str, Any], event_type: str) -> None:
         if event_type == "auto_retry_start":
             turn = self._current_turn_for(proc)
             if turn:
                 turn.error = None
             return
-
-        if event_type == "auto_retry_end":
-            if data.get("success") is False:
-                err = data.get("finalError") or "auto retry failed"
-                turn = self._current_turn_for(proc)
-                if turn:
-                    turn.error = str(err)
-            return
-
-        if event_type == "agent_settled":
+        if data.get("success") is False:
+            err = data.get("finalError") or "auto retry failed"
             turn = self._current_turn_for(proc)
-            recorded_error = turn.error if turn else None
-            with self.lock:
-                tokens, self._pi_context = self._pi_context, None
-                current = proc is self.proc
-            if current and tokens:
-                self._forward("on_context", tokens)
-            if data.get("aborted"):
-                self._complete_turn(proc, None, "Pi execution aborted")
-            elif recorded_error:
-                self._complete_turn(proc, None, recorded_error)
-            else:
-                answer = getattr(turn, "_pi_last_assistant_text", "") if turn else ""
-                self._complete_turn(proc, answer, None)
-            return
+            if turn:
+                turn.error = str(err)
+
+    def _handle_pi_agent_settled(self, proc, data: Dict[str, Any]) -> None:
+        turn = self._current_turn_for(proc)
+        recorded_error = turn.error if turn else None
+        with self.lock:
+            tokens, self._pi_context = self._pi_context, None
+            current = proc is self.proc
+        if current and tokens:
+            self._forward("on_context", tokens)
+        if data.get("aborted"):
+            self._complete_turn(proc, None, "Pi execution aborted")
+        elif recorded_error:
+            self._complete_turn(proc, None, recorded_error)
+        else:
+            answer = getattr(turn, "_pi_last_assistant_text", "") if turn else ""
+            self._complete_turn(proc, answer, None)
 
     # ---- Claude's stream -----------------------------------------------------------------------
 
@@ -736,39 +746,13 @@ class MiddlemanSession(AgentSession):
             "effort": self.effort,
             "started_at": datetime.now(timezone.utc).isoformat(),
         }
-        with self._raw_lock:
-            if self._raw is not None or self._raw_done:
-                return
-            try:
-                os.makedirs(self.middleman_config.streams_dir, exist_ok=True)
-                handle = open(self.raw_stream_path, "a", encoding="utf-8", newline="\n")
-                self._raw = handle
-                handle.write(json.dumps(header) + "\n")
-                handle.flush()
-            except OSError as e:
-                log(f"{self.name}: the raw stream file couldn't be opened: {e}")
-                self._raw = None
+        self._raw_log.open(header)
 
     def _write_raw(self, line: str) -> None:
-        with self._raw_lock:
-            handle = self._raw
-            if handle is None:
-                return
-            try:
-                handle.write(str(line).rstrip("\r\n") + "\n")
-                handle.flush()
-            except OSError as e:
-                log(f"{self.name}: a raw stream line wasn't written: {e}")
+        self._raw_log.write(line)
 
     def _close_raw_stream(self) -> None:
-        with self._raw_lock:
-            handle, self._raw = self._raw, None
-            self._raw_done = True
-        if handle is not None:
-            try:
-                handle.close()
-            except OSError as exc:
-                log_once(f"middleman session: failed to close raw stream: {exc}")
+        self._raw_log.close()
 
     def _on_raw_line(self, line: str):
         self._write_raw(line)

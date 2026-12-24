@@ -11,6 +11,7 @@ from PyQt6.QtGui import QMouseEvent, QKeyEvent
 from PyQt6.QtWidgets import QApplication
 import win32gui
 
+from hud_test_helpers import FakeClock, mouse_press as _mouse_press
 from test_prompt_bar_transcript import Bar
 from src.config import CAPSULE_CONFIG, CapsuleConfig
 from src.capsule_presence import (
@@ -22,33 +23,6 @@ from src.capsule_presence import (
 )
 
 pytestmark = pytest.mark.medium
-
-
-class FakeClock:
-    def __init__(self, initial: float = 100.0) -> None:
-        self.now = float(initial)
-
-    def __call__(self) -> float:
-        return self.now
-
-    def advance(self, seconds: float) -> float:
-        self.now += float(seconds)
-        return self.now
-
-
-def _mouse_press(widget, x: float, y: float, button=Qt.MouseButton.LeftButton) -> QMouseEvent:
-    gx = float(widget.x()) + float(x)
-    gy = float(widget.y()) + float(y)
-    ev = QMouseEvent(
-        QMouseEvent.Type.MouseButtonPress,
-        QPointF(float(x), float(y)),
-        QPointF(gx, gy),
-        button,
-        button,
-        Qt.KeyboardModifier.NoModifier,
-    )
-    widget.mousePressEvent(ev)
-    return ev
 
 
 def test_capsule_presence_defaults():

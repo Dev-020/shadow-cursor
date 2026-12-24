@@ -14,34 +14,13 @@ import time
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 import pytest
-from PyQt6.QtCore import QPointF, QRectF
 from PyQt6.QtGui import QImage, QPainter
-from PyQt6.QtWidgets import QApplication
 
-from src.config import ANIMATION_CONFIG, NOCTURNE_PALETTE
-from src.overlay.window import OverlayWindow
-from src.repaint import OverlaySnapshot, cursor_moved, cursor_layer_changed, cursor_rect, badge_rect, dirty_rects
+from overlay_test_helpers import app, overlay, send  # noqa: F401
+from src.config import ANIMATION_CONFIG
+from src.repaint import OverlaySnapshot, cursor_moved, cursor_layer_changed, badge_rect, dirty_rects
 from src.bridge import create_bridge_app
 from fastapi.testclient import TestClient
-
-
-@pytest.fixture(scope="module")
-def app():
-    return QApplication.instance() or QApplication(sys.argv)
-
-
-@pytest.fixture
-def overlay(app):
-    window = OverlayWindow(queue.Queue())
-    window.timer.stop()
-    yield window
-    window.close()
-
-
-def send(overlay, *commands):
-    for command in commands:
-        overlay.command_queue.put(command)
-    overlay._process_commands()
 
 
 @pytest.mark.medium

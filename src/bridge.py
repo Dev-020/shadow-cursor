@@ -26,6 +26,7 @@ import logging
 import os
 import queue
 import secrets
+import socket
 import subprocess
 import tempfile
 from concurrent.futures import TimeoutError as FutureTimeout
@@ -126,6 +127,20 @@ def _outside_lifetime(duration: Optional[float]) -> float:
     return duration
 
 
+class _EffectsPayload(_Payload):
+    effects: Optional[List[Union[str, Dict[str, Any]]]] = Field(None, max_length=MAX_EFFECTS)
+
+    @field_validator("effects")
+    @classmethod
+    def _validate_effects(cls, v):
+        return _validate_effects_list(v)
+
+
+class _DrawingPayload(_EffectsPayload):
+    clear_existing: Optional[bool] = True
+    duration: Optional[float] = Field(None, description="Seconds before the drawings disappear; without a positive duration they go after 30 seconds")
+
+
 class CursorPayload(_Payload):
     x: Int32 = Field(..., description="Target X coordinate")
     y: Int32 = Field(..., description="Target Y coordinate")
@@ -140,16 +155,9 @@ class MarkerItem(_Payload):
     label: Optional[str] = ""
     color: Optional[str] = COLOR_DRAWING_POINTER.upper()
 
-class MultiCursorPayload(_Payload):
+class MultiCursorPayload(_DrawingPayload):
     markers: List[MarkerItem]
-    clear_existing: Optional[bool] = True
     duration: Optional[float] = Field(None, description="Seconds before the markers disappear; without a positive duration they go after 30 seconds")
-    effects: Optional[List[Union[str, Dict[str, Any]]]] = Field(None, max_length=MAX_EFFECTS)
-
-    @field_validator("effects")
-    @classmethod
-    def _validate_effects(cls, v):
-        return _validate_effects_list(v)
 
 class HighlightRegionItem(_Payload):
     x: Int32
@@ -159,16 +167,9 @@ class HighlightRegionItem(_Payload):
     label: Optional[str] = ""
     color: Optional[str] = None
 
-class HighlightPayload(_Payload):
+class HighlightPayload(_DrawingPayload):
     regions: List[HighlightRegionItem]
-    clear_existing: Optional[bool] = True
     duration: Optional[float] = Field(8.0, description="Seconds before the highlights disappear (default 8); without a positive duration they go after 30 seconds")
-    effects: Optional[List[Union[str, Dict[str, Any]]]] = Field(None, max_length=MAX_EFFECTS)
-
-    @field_validator("effects")
-    @classmethod
-    def _validate_effects(cls, v):
-        return _validate_effects_list(v)
 
 class MarkerShape(_Payload):
     kind: Literal["marker"]
@@ -292,16 +293,8 @@ Shape = Annotated[Union[MarkerShape, HighlightShape, NoteShape, LineShape, Arrow
                   Field(discriminator="kind")]
 
 
-class ShapesPayload(_Payload):
+class ShapesPayload(_DrawingPayload):
     shapes: List[Shape] = Field(..., max_length=VISUAL_CONFIG.max_items_per_command)
-    clear_existing: Optional[bool] = True
-    duration: Optional[float] = Field(None, description="Seconds before the drawings disappear; without a positive duration they go after 30 seconds")
-    effects: Optional[List[Union[str, Dict[str, Any]]]] = Field(None, max_length=MAX_EFFECTS)
-
-    @field_validator("effects")
-    @classmethod
-    def _validate_effects(cls, v):
-        return _validate_effects_list(v)
 
 
 def _clamp_stroke(shape: Union[LineShape, PathShape], item: Dict[str, Any], monitors: List[Rect]):
@@ -325,15 +318,9 @@ def _clamp_stroke(shape: Union[LineShape, PathShape], item: Dict[str, Any], moni
             {"from": [sx, sy], "to": [ex, ey]})
 
 
-class CaptionPayload(_Payload):
+class CaptionPayload(_EffectsPayload):
     text: str
     duration: Optional[float] = 4.0
-    effects: Optional[List[Union[str, Dict[str, Any]]]] = Field(None, max_length=MAX_EFFECTS)
-
-    @field_validator("effects")
-    @classmethod
-    def _validate_effects(cls, v):
-        return _validate_effects_list(v)
 
 class CursorStatePayload(_Payload):
     state: str = Field(..., description="Visual pointer state: idle, thinking, run_active, approval_waiting")
@@ -413,10 +400,10 @@ def write_bridge_token(token: Optional[str] = None, path: Optional[str] = None) 
     """Generates (or writes) the bridge token to `path` (default `%LOCALAPPDATA%\\ShadowCursor\\bridge_token`)
     with owner-only permissions, and returns the token. Never logs the token."""
     value = token if token is not None else secrets.token_urlsafe(32)
-    if not isinstance(value, str) or not value:
+    if not isinstance(value, str) or not value.strip():
         raise ValueError("bridge token must be a non-empty string")
     target = path or bridge_token_path()
-    folder = os.path.dirname(target)
+    folder = os.path.dirname(os.path.abspath(target))
     os.makedirs(folder, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix="bridge_token.", suffix=".tmp", dir=folder)
     try:
@@ -487,7 +474,7 @@ def create_bridge_app(
     elif bridge_token is None:
         expected_token = None
     else:
-        if not isinstance(bridge_token, str) or not bridge_token:
+        if not isinstance(bridge_token, str) or not bridge_token.strip():
             raise ValueError("bridge_token must be a non-empty string or None")
         expected_token = bridge_token
 
@@ -657,30 +644,43 @@ def create_bridge_app(
 
     return app
 
-def _add_orchestration_routes(app: FastAPI, tools: Any) -> None:
-    """The /orch/* routes (#038 O5a, decision 4). No O5a tool is Qt-bound: nothing here goes
-    through `cmd_queue`. Without a ToolService (the frontline) nothing of orchestration is
-    imported, and both routes answer 503."""
-    if tools is not None:
-        from src.orchestration.mcp_tools import ToolError  # Qt-free
-    else:
-        class ToolError(Exception):  # never raised: no ToolService, no call
-            status = 500
+def _dummy_tool_error() -> type[Exception]:
+    class ToolError(Exception):  # never raised: no service, no call
+        status = 500
 
-            def body(self):
-                return {"ok": False, "error": str(self)}
+        def body(self):
+            return {"ok": False, "error": str(self)}
 
-    @app.get("/orch/tools")
-    def orch_tools(authorization: Optional[str] = Header(None)):
-        if tools is None:
-            return _error(503, "orchestration isn't running")
+    return ToolError
+
+
+def _register_tool_routes(
+    app: FastAPI,
+    service: Any,
+    tool_error_cls: type[Exception],
+    *,
+    prefix: str,
+    unavailable_message: str,
+    missing_token_message: str,
+    use_request_id: bool,
+) -> None:
+    def _require_service_and_token(authorization: Optional[str]):
+        if service is None:
+            return None, _error(503, unavailable_message)
         token = _bearer(authorization)
         if token is None:
-            return _error(401, "missing agent token (Authorization: Bearer <token>)")
-        future = tools.submit(tools.tools_for, token)
+            return None, _error(401, missing_token_message)
+        return token, None
+
+    @app.get(f"{prefix}/tools")
+    def list_tools(authorization: Optional[str] = Header(None)):
+        token, err = _require_service_and_token(authorization)
+        if err is not None:
+            return err
+        future = service.submit(service.tools_for, token)
         try:
-            specs = future.result(timeout=tools.wait_sec(None))
-        except ToolError as e:
+            specs = future.result(timeout=service.wait_sec(None))
+        except tool_error_cls as e:
             return JSONResponse(status_code=e.status, content=e.body())
         except FutureTimeout:
             return _error(504, "timed out")
@@ -692,13 +692,11 @@ def _add_orchestration_routes(app: FastAPI, tools: Any) -> None:
             ],
         }
 
-    @app.post("/orch/call")
-    def orch_call(body: Dict[str, Any] = Body(...), authorization: Optional[str] = Header(None)):
-        if tools is None:
-            return _error(503, "orchestration isn't running")
-        token = _bearer(authorization)
-        if token is None:
-            return _error(401, "missing agent token (Authorization: Bearer <token>)")
+    @app.post(f"{prefix}/call")
+    def call_tool(body: Dict[str, Any] = Body(...), authorization: Optional[str] = Header(None)):
+        token, err = _require_service_and_token(authorization)
+        if err is not None:
+            return err
         tool = body.get("tool")
         if not isinstance(tool, str) or not tool:
             return _error(422, "the body needs a tool name", field="tool")
@@ -707,25 +705,51 @@ def _add_orchestration_routes(app: FastAPI, tools: Any) -> None:
             args = {}
         if not isinstance(args, dict):
             return _error(422, "args must be a JSON object", field="args")
-        request_id = body.get("request_id")
-        if request_id is not None and (not isinstance(request_id, str) or not request_id.strip()):
-            return _error(422, "request_id must be a non-empty string", field="request_id")
-        # #038 O5a fix step F (N2): the id the call runs under, resolved once -- the body's, else
-        # the one in args (ToolService.call takes either) -- so a 504 names the id to retry with.
-        effective_id = request_id
-        if effective_id is None and isinstance(args.get("request_id"), str) and args["request_id"].strip():
-            effective_id = args["request_id"]
-        future, wait = tools.start_call(token, tool, args, request_id)
+        effective_id = None
+        if use_request_id:
+            request_id = body.get("request_id")
+            if request_id is not None and (not isinstance(request_id, str) or not request_id.strip()):
+                return _error(422, "request_id must be a non-empty string", field="request_id")
+            # #038 O5a fix step F (N2): the id the call runs under, resolved once -- the body's,
+            # else the one in args (ToolService.call takes either) -- so a 504 names the id to
+            # retry with.
+            effective_id = request_id
+            if effective_id is None and isinstance(args.get("request_id"), str) and args["request_id"].strip():
+                effective_id = args["request_id"]
+            future, wait = service.start_call(token, tool, args, request_id)
+        else:
+            future, wait = service.start_call(token, tool, args)  # body.request_id: accepted, ignored
         try:
             result = future.result(timeout=wait)
-        except ToolError as e:
+        except tool_error_cls as e:
             return JSONResponse(status_code=e.status, content=e.body())
         except FutureTimeout:
-            return _error(504, "timed out", request_id=effective_id)
+            if use_request_id:
+                return _error(504, "timed out", request_id=effective_id)
+            return _error(504, "timed out")
         except Exception as e:  # noqa: BLE001 -- a handler bug: logged, never a token in the text
-            _log.exception("bridge: /orch/call %s raised", tool)
+            _log.exception("bridge: %s/call %s raised", prefix, tool)
             return _error(500, f"the {tool} tool failed: {type(e).__name__}")
         return {"ok": True, "result": result}
+
+
+def _add_orchestration_routes(app: FastAPI, tools: Any) -> None:
+    """The /orch/* routes (#038 O5a, decision 4). No O5a tool is Qt-bound: nothing here goes
+    through `cmd_queue`. Without a ToolService (the frontline) nothing of orchestration is
+    imported, and both routes answer 503."""
+    if tools is not None:
+        from src.orchestration.mcp_tools import ToolError  # Qt-free
+    else:
+        ToolError = _dummy_tool_error()
+    _register_tool_routes(
+        app,
+        tools,
+        ToolError,
+        prefix="/orch",
+        unavailable_message="orchestration isn't running",
+        missing_token_message="missing agent token (Authorization: Bearer <token>)",
+        use_request_id=True,
+    )
 
 
 def _add_middleman_routes(app: FastAPI, service: Any) -> None:
@@ -739,68 +763,49 @@ def _add_middleman_routes(app: FastAPI, service: Any) -> None:
     if service is not None:
         from src.middleman.service import ToolError  # Qt-free, no orchestration
     else:
-        class ToolError(Exception):  # never raised: no service, no call
-            status = 500
-
-            def body(self):
-                return {"ok": False, "error": str(self)}
-
-    @app.get("/mm/tools")
-    def mm_tools(authorization: Optional[str] = Header(None)):
-        if service is None:
-            return _error(503, "the middle-man's tools aren't running")
-        token = _bearer(authorization)
-        if token is None:
-            return _error(401, "missing token (Authorization: Bearer <token>)")
-        future = service.submit(service.tools_for, token)
-        try:
-            specs = future.result(timeout=service.wait_sec(None))
-        except ToolError as e:
-            return JSONResponse(status_code=e.status, content=e.body())
-        except FutureTimeout:
-            return _error(504, "timed out")
-        return {
-            "ok": True,
-            "tools": [
-                {"name": s.name, "description": s.description, "inputSchema": s.input_schema}
-                for s in specs
-            ],
-        }
-
-    @app.post("/mm/call")
-    def mm_call(body: Dict[str, Any] = Body(...), authorization: Optional[str] = Header(None)):
-        if service is None:
-            return _error(503, "the middle-man's tools aren't running")
-        token = _bearer(authorization)
-        if token is None:
-            return _error(401, "missing token (Authorization: Bearer <token>)")
-        tool = body.get("tool")
-        if not isinstance(tool, str) or not tool:
-            return _error(422, "the body needs a tool name", field="tool")
-        args = body.get("args")
-        if args is None:
-            args = {}
-        if not isinstance(args, dict):
-            return _error(422, "args must be a JSON object", field="args")
-        future, wait = service.start_call(token, tool, args)  # body.request_id: accepted, ignored
-        try:
-            result = future.result(timeout=wait)
-        except ToolError as e:
-            return JSONResponse(status_code=e.status, content=e.body())
-        except FutureTimeout:
-            return _error(504, "timed out")
-        except Exception as e:  # noqa: BLE001 -- a handler bug: logged, never a token in the text
-            _log.exception("bridge: /mm/call %s raised", tool)
-            return _error(500, f"the {tool} tool failed: {type(e).__name__}")
-        return {"ok": True, "result": result}
+        ToolError = _dummy_tool_error()
+    _register_tool_routes(
+        app,
+        service,
+        ToolError,
+        prefix="/mm",
+        unavailable_message="the middle-man's tools aren't running",
+        missing_token_message="missing token (Authorization: Bearer <token>)",
+        use_request_id=False,
+    )
 
 
 def run_bridge_server(
     cmd_queue: queue.Queue, host: str = "127.0.0.1", port: int = 32123, tools: Any = None, middleman_tools: Any = None,
     bridge_token: Optional[str] = None,
 ):
-    if bridge_token is None:
-        bridge_token = init_bridge_token()
-    app = create_bridge_app(cmd_queue, tools=tools, middleman_tools=middleman_tools, bridge_token=bridge_token)
-    # Run uvicorn without access logs to keep terminal quiet; ws="none" avoids websockets.legacy warnings
-    uvicorn.run(app, host=host, port=port, log_level="warning", ws="none")
+    if port == 0:
+        if bridge_token is None:
+            bridge_token = init_bridge_token()
+        app = create_bridge_app(cmd_queue, tools=tools, middleman_tools=middleman_tools, bridge_token=bridge_token)
+        # Run uvicorn without access logs to keep terminal quiet; ws="none" avoids websockets.legacy warnings
+        uvicorn.run(app, host=host, port=port, log_level="warning", ws="none")
+        return
+
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    sock = socket.socket(family, socket.SOCK_STREAM)
+    if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    # Bind only: it reserves the port against a second instance (which then leaves the token file alone).
+    # Listening is uvicorn's, after the new token is written, so no client can connect while the previous
+    # run's token is still on disk.
+    try:
+        sock.bind((host, port))
+    except OSError as exc:
+        sock.close()
+        _log.error("Could not bind bridge on %s:%s: %s", host, port, exc)
+        return
+
+    try:
+        if bridge_token is None:
+            bridge_token = init_bridge_token()
+        app = create_bridge_app(cmd_queue, tools=tools, middleman_tools=middleman_tools, bridge_token=bridge_token)
+        config = uvicorn.Config(app, host=host, port=port, log_level="warning", ws="none")
+        uvicorn.Server(config).run(sockets=[sock])
+    finally:
+        sock.close()

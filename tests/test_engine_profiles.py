@@ -429,8 +429,7 @@ def test_build_pi_models_config_compat_disables_developer_role(tmp_path):
     assert gemma_entry["compat"] == {"supportsDeveloperRole": False}
 
 
-@pytest.mark.medium
-def test_pi_profile_isolated_from_user_home(tmp_path, monkeypatch):
+def _assert_pi_profile_isolated(tmp_path, monkeypatch, prepare):
     home = tmp_path / "fake_home"
     agent = home / ".pi" / "agent"
     agent.mkdir(parents=True)
@@ -442,8 +441,7 @@ def test_pi_profile_isolated_from_user_home(tmp_path, monkeypatch):
     monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.setenv("HOME", str(home))
 
-    config = config_for(tmp_path)
-    env = prepare_pi_profile(config)
+    env = prepare(config_for(tmp_path))
     target_dir = env["PI_CODING_AGENT_DIR"]
 
     assert not os.path.exists(os.path.join(target_dir, "auth.json"))
@@ -452,6 +450,11 @@ def test_pi_profile_isolated_from_user_home(tmp_path, monkeypatch):
     assert list(data["providers"]) == ["ollama"]
     model_ids = [m["id"] for m in data["providers"]["ollama"]["models"]]
     assert "user-only-model" not in model_ids
+
+
+@pytest.mark.medium
+def test_pi_profile_isolated_from_user_home(tmp_path, monkeypatch):
+    _assert_pi_profile_isolated(tmp_path, monkeypatch, prepare_pi_profile)
 
 
 @pytest.mark.medium
@@ -459,28 +462,12 @@ def test_middleman_pi_profile_isolated_from_user_home(tmp_path, monkeypatch):
     from src.engine_profiles import prepare_middleman_pi_profile
     from src.middleman.access import ReadAccess
 
-    home = tmp_path / "fake_home"
-    agent = home / ".pi" / "agent"
-    agent.mkdir(parents=True)
-    (agent / "auth.json").write_text(json.dumps({"anthropic": {"key": "SECRET-AUTH"}}), encoding="utf-8")
-    (agent / "models.json").write_text(json.dumps({"providers": {
-        "anthropic": {"apiKey": "SECRET-KEY", "models": [{"id": "x"}]},
-        "ollama": {"models": [{"id": "user-only-model"}]},
-    }}), encoding="utf-8")
-    monkeypatch.setenv("USERPROFILE", str(home))
-    monkeypatch.setenv("HOME", str(home))
-
-    config = config_for(tmp_path)
     access = ReadAccess(roots=(str(tmp_path / "work"),))
-    env = prepare_middleman_pi_profile(config, access, "app", agent_token="tok", bridge_url="http://127.0.0.1:1")
-    target_dir = env["PI_CODING_AGENT_DIR"]
-
-    assert not os.path.exists(os.path.join(target_dir, "auth.json"))
-    with open(os.path.join(target_dir, "models.json"), "r", encoding="utf-8") as f:
-        data = json.load(f)
-    assert list(data["providers"]) == ["ollama"]
-    model_ids = [m["id"] for m in data["providers"]["ollama"]["models"]]
-    assert "user-only-model" not in model_ids
+    _assert_pi_profile_isolated(
+        tmp_path,
+        monkeypatch,
+        lambda config: prepare_middleman_pi_profile(config, access, "app", agent_token="tok", bridge_url="http://127.0.0.1:1"),
+    )
 
 
 

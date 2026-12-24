@@ -187,6 +187,7 @@ def has_unknown_macros(mathml_element) -> bool:
     return False
 
 
+# Guarded by _ziamath_lock; set once on first math worker use.
 _ziamath_lock = threading.Lock()
 _ziamath_configured = False
 
@@ -620,6 +621,7 @@ class MathRenderer(QObject):
                     break
 
 
+# Guarded by _shared_renderer_lock; accessed by GUI thread and callers requesting the singleton.
 _shared_renderer: Optional[MathRenderer] = None
 _shared_renderer_lock = threading.Lock()
 

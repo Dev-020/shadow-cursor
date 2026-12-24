@@ -297,51 +297,21 @@ def test_a_failed_archive_still_records_the_turn(app, tmp_path, monkeypatch):
 
 def test_with_store_prompt_bar_writes_turns_to_store_and_no_daily_file(app, tmp_path, monkeypatch):
     from src import conversation_store as store
+    from hud_test_helpers import fake_capture, make_store_and_pool, wait_for_count
 
-    runs_root = tmp_path / "runs"
-    history = replace(
-        HISTORY_CONFIG,
-        transcripts_dir=str(tmp_path / "transcripts"),
-        archive_dir=str(tmp_path / "archive"),
-    )
-    cs = store.ConversationStore(history, runs_root=runs_root)
-    cs.start()
-
-    config = replace(
-        ENGINE_CONFIG,
-        workspace_dir=str(tmp_path / "agy"),
-        claude_workspace_dir=str(tmp_path / "claude"),
-        profiles_dir=str(tmp_path / "engines"),
-    )
-    pool = EnginePool()
-    pool.engines["claude"] = FakeClaudeSession(pool.signals, config)
-    pool.engines["agy"] = FakeAgySession(pool.signals, config)
+    runs_root, history, cs, config, pool = make_store_and_pool(tmp_path)
     commands = queue.Queue()
     window = PromptBarWindow(
         pool, commands, recorder=TranscriptRecorder(history, store=cs)
     )
 
-    def _fake_capture(out_dir, **kwargs):
-        os.makedirs(out_dir, exist_ok=True)
-        path = os.path.join(out_dir, f"screen-{int(time.time() * 1000)}.jpg")
-        with open(path, "wb") as f:
-            f.write(b"jpeg-bytes")
-        return ScreenCapture(path, 1280, 800, 0, 0, 2560, 1600)
-
-    monkeypatch.setattr(prompt_bar_module, "capture_cursor_monitor_to_file", _fake_capture)
+    monkeypatch.setattr(prompt_bar_module, "capture_cursor_monitor_to_file", fake_capture)
 
     emitted = []
     window.turn_recorded.connect(emitted.append)
 
     def _wait_emitted(count, timeout=15.0):
-        deadline = time.time() + timeout
-        while time.time() < deadline:
-            app.processEvents()
-            if len(emitted) >= count:
-                break
-            time.sleep(0.01)
-        app.processEvents()
-        assert len(emitted) == count
+        wait_for_count(app, emitted, count, timeout=timeout)
 
     try:
         window.input_box.setText("where is save")

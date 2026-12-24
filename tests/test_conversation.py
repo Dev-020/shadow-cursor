@@ -1620,3 +1620,286 @@ def test_thread_add_part_artifact_direct_placed_before_partial_reply():
     assert part.text == "Release Notes"
     assert [p.kind for p in ex.parts] == ["artifact", "reply"]
 
+
+# ---------------------------------------------------------------------------
+# Pin tests for exchange_from_store (#143 P4c)
+# ---------------------------------------------------------------------------
+
+def _mk_entry(
+    seq: int | None,
+    kind: str,
+    *,
+    exchange_id: str = "ex-pin",
+    agent: str | None = "frontline",
+    text: str | None = "",
+    form: str | None = None,
+    shown_on: str | None = None,
+    surface: str | None = None,
+    screenshot_path: str | None = None,
+    duration_sec: float | None = None,
+    ts: str | None = "2026-10-01T12:00:00+00:00",
+    data=None,
+) -> store.Entry:
+    return store.Entry(
+        seq=seq,
+        session_id="sess-pin",
+        exchange_id=exchange_id,
+        kind=kind,
+        agent=agent,
+        text=text,
+        form=form,
+        shown_on=shown_on,
+        surface=surface,
+        screenshot_path=screenshot_path,
+        duration_sec=duration_sec,
+        ts=ts,
+        data=data,
+    )
+
+
+def test_exchange_from_store_pins_all_entry_kinds_and_outcomes():
+    from src.conversation import EXCHANGE_STATES, NO_ANSWER_RECORDED_TEXT
+
+    # Every valid outcome on reply / error overrides the default state
+    for outcome in EXCHANGE_STATES:
+        se = store.Exchange(
+            exchange_id=f"ex-out-{outcome}",
+            session_id="sess-pin",
+            prompt=_mk_entry(1, "prompt", text="q", surface="hud"),
+            entries=[
+                _mk_entry(2, "reply", text="r", data={"outcome": outcome}),
+            ],
+        )
+        assert exchange_from_store(se).state == outcome
+
+    # Invalid outcome falls back: reply -> answered, error -> error
+    se_bad_reply = store.Exchange(
+        exchange_id="ex-bad-r",
+        session_id="sess-pin",
+        prompt=_mk_entry(1, "prompt", text="q", surface="capsule"),
+        entries=[_mk_entry(2, "reply", text="r", data={"outcome": "bogus"})],
+    )
+    assert exchange_from_store(se_bad_reply).state == "answered"
+
+    se_bad_err = store.Exchange(
+        exchange_id="ex-bad-e",
+        session_id="sess-pin",
+        prompt=_mk_entry(1, "prompt", text="q", surface="capsule"),
+        entries=[_mk_entry(2, "error", text="e", data={"outcome": 123})],
+    )
+    assert exchange_from_store(se_bad_err).state == "error"
+
+    # Mixed entry kinds: status skipped (data ignored), thought/tool/plain notice kept,
+    # unknown kind ignored as part while still contributing engine and seq.
+    se_mixed = store.Exchange(
+        exchange_id="ex-mixed",
+        session_id="sess-pin",
+        role="middleman",
+        prompt=_mk_entry(
+            5,
+            "prompt",
+            text="original prompt",
+            surface="hud",
+            screenshot_path="C:/tmp/s.png",
+            data={"engine": "prompt-engine"},
+        ),
+        entries=[
+            _mk_entry(2, "status", text="ignored", data={"engine": "status-engine"}),
+            _mk_entry(3, "thought", agent=None, text=None, form="line", shown_on="hud"),
+            _mk_entry(4, "tool", agent="middleman", text="Read", duration_sec=0.5),
+            _mk_entry(6, "notice", agent="", text="Plain notice", data="not-a-dict"),
+            _mk_entry(7, "notice", agent="middleman", text="Fallback artifact", data={"artifact": "bad"}),
+            _mk_entry(8, "notice", agent="middleman", text="Valid artifact", data={"artifact": {"title": "Spec", "id": "a1"}}),
+            _mk_entry(9, "mystery", agent="middleman", text="ignored", data={"engine": "entry-engine"}),
+            _mk_entry(10, "reply", agent=None, text=None, form=None, shown_on=None, data=None),
+            _mk_entry(11, "error", agent="middleman", text="warn", form="long", shown_on=None, data={"note": "err-note"}),
+        ],
+    )
+    ex = exchange_from_store(se_mixed, target="frontline")
+    assert ex.target == "middleman"  # role overrides target arg
+    assert ex.engine == "entry-engine"  # entry engine beats prompt_entry engine; status skipped
+    assert ex.has_screenshot is True
+    assert ex.surface == "hud"
+    assert ex.first_seq == 2
+    assert ex.state == "error"
+    assert [p.kind for p in ex.parts] == [
+        "thought",
+        "tool",
+        "notice",
+        "artifact",
+        "artifact",
+        "reply",
+        "error",
+    ]
+    assert ex.parts[0].agent == "middleman" and ex.parts[0].text == ""
+    assert ex.parts[1].duration_sec == 0.5
+    assert ex.parts[2].text == "Plain notice" and ex.parts[2].data is None
+    assert ex.parts[3].agent == "middleman" and ex.parts[3].text == "Fallback artifact"
+    assert ex.parts[4].agent == "middleman" and ex.parts[4].text == "Spec"
+    assert ex.parts[5].form == "short" and ex.parts[5].shown_on == "panel" and ex.parts[5].text is None
+    assert ex.parts[6].form is None and ex.parts[6].shown_on is None and ex.parts[6].note == "err-note"
+
+    # Prompt with only non-reply/non-error entries gets NO_ANSWER_RECORDED_TEXT
+    se_cut = store.Exchange(
+        exchange_id="ex-cut",
+        session_id="sess-pin",
+        role="middleman",
+        prompt=_mk_entry(1, "prompt", text="q", surface="capsule"),
+        entries=[_mk_entry(2, "thought", agent="middleman", text="thinking")],
+    )
+    ex_cut = exchange_from_store(se_cut)
+    assert ex_cut.state == "error"
+    assert [p.kind for p in ex_cut.parts] == ["thought", "error"]
+    assert ex_cut.parts[1].text == NO_ANSWER_RECORDED_TEXT
+    assert ex_cut.parts[1].shown_on == "panel"  # middleman always panel
+
+    se_cut_fl = store.Exchange(
+        exchange_id="ex-cut-fl",
+        session_id="sess-pin",
+        role="frontline",
+        prompt=_mk_entry(1, "prompt", text="q", surface="capsule"),
+        entries=[],
+    )
+    ex_cut_fl = exchange_from_store(se_cut_fl)
+    assert ex_cut_fl.parts[0].shown_on == "card"
+
+
+def test_exchange_from_store_pins_elevation_decisions_and_mutation():
+    elev_ok_data = {"elevation": {"id": "e-ok", "goal": "Run build", "notes": "note1"}}
+    elev_ref_data = {"elevation": {"id": "e-ref", "goal": "", "notes": None}}
+    elev_unav_data = {"elevation": {"id": "e-unav", "goal": "Deploy"}}
+    elev_nondict_res = {"elevation": {"id": "e-nd", "goal": "Check"}}
+    elev_dec_data = {"elevation": {"id": "e-dec", "goal": "Skip"}}
+    elev_unk_data = {"elevation": {"id": "e-unk", "goal": "Other"}}
+    elev_miss_data = {"elevation": {"id": "e-miss", "goal": "No decision"}}
+    elev_bad_data = {"elevation": "not-a-dict"}
+
+    se = store.Exchange(
+        exchange_id="ex-elev",
+        session_id="sess-pin",
+        role="middleman",
+        prompt=_mk_entry(1, "prompt", text="elevate me", surface="hud"),
+        entries=[
+            _mk_entry(2, "notice", data={"elevation_decision": {"id": "e-ok", "decision": "declined"}}),
+            _mk_entry(3, "notice", data={"engine": "dec-engine", "elevation_decision": {"id": "e-ok", "decision": "approved", "result": {"run_id": "run-7"}}}),
+            # Presence of "refused" key triggers refused even if value is falsy
+            _mk_entry(4, "notice", data={"elevation_decision": {"id": "e-ref", "decision": "approved", "result": {"refused": False}}}),
+            _mk_entry(5, "notice", data={"elevation_decision": {"id": "e-unav", "decision": "approved", "result": {"unavailable": True}}}),
+            _mk_entry(6, "notice", data={"elevation_decision": {"id": "e-nd", "decision": "approved", "result": "plain"}}),
+            _mk_entry(7, "notice", data={"elevation_decision": {"id": "e-dec", "decision": "declined"}}),
+            _mk_entry(8, "notice", data={"elevation_decision": {"id": "e-unk", "decision": "maybe"}}),
+            _mk_entry(9, "notice", data={"elevation_decision": "bad"}),
+            _mk_entry(10, "notice", data=elev_ok_data),
+            _mk_entry(11, "notice", text="fallback goal", data=elev_ref_data),
+            _mk_entry(12, "notice", data=elev_unav_data),
+            _mk_entry(13, "notice", data=elev_nondict_res),
+            _mk_entry(14, "notice", data=elev_dec_data),
+            _mk_entry(15, "notice", data=elev_unk_data),
+            _mk_entry(16, "notice", data=elev_miss_data),
+            _mk_entry(17, "notice", text="bad elev", data=elev_bad_data),
+            _mk_entry(18, "reply", agent="middleman", text="done", shown_on="panel"),
+        ],
+    )
+    ex = exchange_from_store(se)
+    assert ex.engine == "dec-engine"  # extracted from elevation_decision notice
+    elev_parts = [p for p in ex.parts if p.kind == "elevation"]
+    assert [(p.state, p.text, p.note) for p in elev_parts] == [
+        ("approved", "Run build", "note1"),
+        ("refused", "fallback goal", ""),
+        ("refused", "Deploy", ""),
+        ("approved", "Check", ""),
+        ("declined", "Skip", ""),
+        ("expired", "Other", ""),
+        ("expired", "No decision", ""),
+        ("expired", "bad elev", ""),
+    ]
+    assert elev_parts[3].result_text == ""
+    assert elev_ok_data["elevation"]["state"] == "approved"
+    assert elev_dec_data["elevation"]["result_text"] == ""
+    assert elev_bad_data["elevation"] == "not-a-dict"
+
+
+def test_exchange_from_store_pins_missing_prompt_and_tags_only_reply():
+    # Missing prompt, entries empty -> zero timestamp, None first_seq, queued, no synthetic error
+    se_empty = store.Exchange(exchange_id="ex-empty", session_id="sess-pin", prompt=None, entries=[])
+    ex_empty = exchange_from_store(se_empty)
+    assert ex_empty.prompt == ""
+    assert ex_empty.surface == "capsule"
+    assert ex_empty.has_screenshot is False
+    assert ex_empty.submitted_at == 0.0
+    assert ex_empty.first_seq is None
+    assert ex_empty.state == "queued"
+    assert ex_empty.parts == []
+
+    # Missing prompt, prompt text and ts come from entries; tags-only reply with overlay_commands & note rules
+    se_tags = store.Exchange(
+        exchange_id="ex-tags",
+        session_id="sess-pin",
+        prompt=None,
+        entries=[
+            _mk_entry(
+                None,
+                "reply",
+                agent="frontline",
+                text="raw text",
+                ts="not-a-timestamp",
+                data={
+                    "prompt": "recovered prompt",
+                    "display_text": "",
+                    "overlay_commands": [
+                        {"action": "cursor", "x": 10, "y": 20, "label": "OK"},
+                        {"action": "cursors", "markers": [{}, {}]},
+                        {"action": "highlight", "regions": [{}]},
+                        {"action": "shapes", "shapes": [{}, {}, {}]},
+                        {"action": "caption", "text": "x" * 50},
+                        {"action": "custom"},
+                        "ignored-non-dict",
+                    ],
+                },
+            ),
+            _mk_entry(
+                None,
+                "reply",
+                agent="frontline",
+                text="keep-empty",
+                ts=None,
+                data={
+                    "display_text": "",
+                    "note": "existing note",
+                    "tags": {"found_tag": True},
+                },
+            ),
+            _mk_entry(
+                None,
+                "reply",
+                agent="frontline",
+                text="keep-text",
+                ts=None,
+                data={"display_text": "", "tags": {"found_tag": False}},
+            ),
+        ],
+    )
+    ex_tags = exchange_from_store(se_tags)
+    assert ex_tags.prompt == "recovered prompt"
+    assert ex_tags.submitted_at == 0.0
+    assert ex_tags.first_seq is None
+    assert ex_tags.parts[0].text == ""
+    assert ex_tags.parts[0].note == (
+        'point (10, 20) "OK", 2 marker(s), 1 highlight(s), 3 shape(s), '
+        f'caption "{"x" * 40}", custom'
+    )
+    assert ex_tags.parts[1].text == ""
+    assert ex_tags.parts[1].note == "existing note"
+    assert ex_tags.parts[2].text == "keep-text"
+    assert ex_tags.parts[0].shown_on == "card"
+
+    # Prompt with missing engine falls back to prompt_entry.data["engine"]
+    se_peng = store.Exchange(
+        exchange_id="ex-peng",
+        session_id="sess-pin",
+        prompt=_mk_entry(1, "prompt", text="q", surface="hud", data={"engine": "from-prompt"}),
+        entries=[_mk_entry(2, "reply", text="ok", data={"engine": ""})],
+    )
+    assert exchange_from_store(se_peng).engine == "from-prompt"
+
+

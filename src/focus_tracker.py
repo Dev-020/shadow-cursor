@@ -3,6 +3,8 @@ import platform
 import threading
 from typing import Callable, Iterable, Optional, Set
 
+import win32gui
+
 from src.transcript import log_once
 
 # Win32 Constants
@@ -139,4 +141,29 @@ def set_focus_tracker(tracker: Optional[FocusTracker]) -> None:
     global _GLOBAL_TRACKER
     with _GLOBAL_TRACKER_LOCK:
         _GLOBAL_TRACKER = tracker
+
+
+def give_focus_back(
+    own_hwnds: Iterable[int],
+    previous_hwnd: Optional[int],
+    had_focus: bool,
+) -> None:
+    """Returns foreground focus to the last external window when Shadow Cursor held focus."""
+    tracker = get_focus_tracker()
+    try:
+        cur_fg = int(win32gui.GetForegroundWindow())
+    except Exception as e:
+        log_once(f"focus_tracker: give_focus_back GetForegroundWindow failed ({type(e).__name__})")
+        cur_fg = 0
+    target = restore_target(
+        cur_fg,
+        set(own_hwnds),
+        tracker.last_external_hwnd or previous_hwnd,
+        has_focus=bool(had_focus),
+    )
+    if target:
+        try:
+            win32gui.SetForegroundWindow(target)
+        except Exception as e:
+            log_once(f"focus_tracker: give_focus_back SetForegroundWindow failed ({type(e).__name__})")
 

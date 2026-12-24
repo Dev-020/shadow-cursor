@@ -1,4 +1,5 @@
 """Targeted tests for prompt bar and HUD icon styling, colours, and palette parsing (#114 P1)."""
+# QT_QPA_PLATFORM: offscreen-safe (measured 2026-12-23, 16/16 passed; #151).
 import os
 import re
 import pytest

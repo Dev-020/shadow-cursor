@@ -403,26 +403,10 @@ def test_elevation_card_long_metadata_minimum_width(app):
 @pytest.mark.parametrize("middleman_available", [False, True])
 def test_hud_smallest_width_elevation_card_not_cut_off(app, middleman_available):
     """AC #2 (#074): On a summoned HUD at smallest width, ElevationCard and reply parts stay within the panel."""
-    class FakePool:
-        def is_busy(self):
-            return False
+    from hud_test_helpers import summoned_min_width_hud
 
-    class FakeTurns:
-        pass
-
-    pool = FakePool()
-    thread = Thread("middleman" if middleman_available else "frontline", run_async=False)
-    hud = HudWindow(pool, thread, turns=FakeTurns() if middleman_available else None)
+    hud, thread, vp_w = summoned_min_width_hud(app, middleman_available)
     try:
-        min_w = hud._effective_min_width()
-        hud.resize(min_w, 500)
-        hud.summon(previous_hwnd=0)
-        app.processEvents()
-
-        assert hud.reading_panel.isVisible()
-        vp_w = hud.reading_panel.viewport().width()
-        assert vp_w >= 350
-        assert hud.target_chip.isVisible() is middleman_available
 
         reply_part = Part(kind="reply", text="Elevation summary. " + ("word " * 30))
         long_part = _make_elevation_part(

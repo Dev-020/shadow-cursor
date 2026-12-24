@@ -69,14 +69,8 @@ def denied_names(root: Path, patterns) -> set[str]:
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     """A fake home folder (and an app data folder beside it), so no check sees the real ones."""
-    user = tmp_path / "users" / "dev"
-    user.mkdir(parents=True)
-    local = user / "AppData" / "Local"
-    (local / "ShadowCursor" / "engines").mkdir(parents=True)
-    monkeypatch.setenv("USERPROFILE", str(user))
-    monkeypatch.setenv("HOME", str(user))
-    monkeypatch.setenv("LOCALAPPDATA", str(local))
-    return user
+    from middleman_test_helpers import make_fake_home
+    return make_fake_home(tmp_path, monkeypatch)
 
 
 def orchestration(target_repo=None):
@@ -625,19 +619,7 @@ def test_a_folder_that_cannot_be_read_refuses(tmp_path, monkeypatch):
 # ---- links are never followed -----------------------------------------------------------------------
 
 
-def make_symlink(link: Path, target: Path):
-    try:
-        os.symlink(target, link, target_is_directory=target.is_dir())
-    except (OSError, NotImplementedError, AttributeError):
-        pytest.skip("this platform or account can't create symlinks")
-
-
-def make_junction(link: Path, target: Path):
-    if os.name != "nt":
-        pytest.skip("junctions are a Windows feature")
-    result = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], capture_output=True)
-    if result.returncode != 0:
-        pytest.skip("can't create a junction here")
+from middleman_test_helpers import make_junction, make_symlink
 
 
 def make_link(link: Path, target: Path):
