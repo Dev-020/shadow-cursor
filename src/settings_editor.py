@@ -50,6 +50,7 @@ PAGES: tuple[tuple[str, tuple[tuple[str, tuple[str, ...]], ...]], ...] = (
             (
                 "Orchestrator",
                 (
+                    "SHADOW_CURSOR_ORCHESTRATOR_ENABLED",
                     "SHADOW_CURSOR_ORCHESTRATOR_ENGINE",
                     "SHADOW_CURSOR_ORCHESTRATOR_CLAUDE_MODEL",
                     "SHADOW_CURSOR_ORCHESTRATOR_CLAUDE_EFFORT",
@@ -93,17 +94,18 @@ PAGES: tuple[tuple[str, tuple[tuple[str, tuple[str, ...]], ...]], ...] = (
 
 
 DEFAULTS: dict[str, Any] = {
+    "SHADOW_CURSOR_ORCHESTRATOR_ENABLED": False,
     "SHADOW_CURSOR_ORCHESTRATOR_ENGINE": "claude",
     "SHADOW_CURSOR_ORCHESTRATOR_CLAUDE_MODEL": "claude-opus-5-5",
     "SHADOW_CURSOR_ORCHESTRATOR_CLAUDE_EFFORT": "medium",
-    "SHADOW_CURSOR_ORCHESTRATOR_AGY_MODEL": "gemini-4-argon-high",
+    "SHADOW_CURSOR_ORCHESTRATOR_AGY_MODEL": "gemini-4-neon-high",
     "SHADOW_CURSOR_WORKER_CLAUDE_MODEL": "claude-sonnet-5-5",
     "SHADOW_CURSOR_WORKER_CLAUDE_EFFORT": "medium",
-    "SHADOW_CURSOR_WORKER_AGY_MODEL": "gemini-3.8-flash-medium",
+    "SHADOW_CURSOR_WORKER_AGY_MODEL": "gemini-helium-medium",
     "SHADOW_CURSOR_MIDDLEMAN_ENGINE": "claude",
     "SHADOW_CURSOR_MIDDLEMAN_CLAUDE_MODEL": "claude-opus-5-5",
     "SHADOW_CURSOR_MIDDLEMAN_CLAUDE_EFFORT": "high",
-    "SHADOW_CURSOR_MIDDLEMAN_AGY_MODEL": "gemini-3.8-flash-high",
+    "SHADOW_CURSOR_MIDDLEMAN_AGY_MODEL": "gemini-helium-medium",
     "SHADOW_CURSOR_MIDDLEMAN_PI_MODEL": "gemma4:31b",
     "SHADOW_CURSOR_MIDDLEMAN_PI_THINKING": "off",
     "SHADOW_CURSOR_MIDDLEMAN_ENABLED": True,
@@ -116,7 +118,7 @@ DEFAULTS: dict[str, Any] = {
     "SHADOW_CURSOR_PI_EFFORT": "medium",
     "SHADOW_CURSOR_FRONTLINE_CLAUDE_MODEL": "claude-sonnet-5-5",
     "SHADOW_CURSOR_FRONTLINE_CLAUDE_EFFORT": "medium",
-    "SHADOW_CURSOR_FRONTLINE_AGY_MODEL": "gemini-3.8-flash-medium",
+    "SHADOW_CURSOR_FRONTLINE_AGY_MODEL": "gemini-helium-medium",
     "SHADOW_CURSOR_RESPONSE_HOLD_SEC": 15.0,
     "SHADOW_CURSOR_HUD_ROLL_UP_AFTER_SEC": 4.0,
     "SHADOW_CURSOR_HUD_FADE_AFTER_SEC": 2.0,
@@ -159,6 +161,7 @@ def LIVE_TARGETS() -> dict[str, tuple[object, str]]:
         "SHADOW_CURSOR_MIDDLEMAN_LOOK_REQUIRES_CAMERA": (MIDDLEMAN_CONFIG, "look_requires_toggle"),
         "SHADOW_CURSOR_MIDDLEMAN_IDLE_STOP_SEC": (MIDDLEMAN_CONFIG, "idle_stop_sec"),
         # Orchestrator & Workers -> ORCHESTRATION_CONFIG
+        "SHADOW_CURSOR_ORCHESTRATOR_ENABLED": (ORCHESTRATION_CONFIG, "enabled"),
         "SHADOW_CURSOR_ORCHESTRATOR_ENGINE": (ORCHESTRATION_CONFIG, "orchestrator_engine"),
         "SHADOW_CURSOR_ORCHESTRATOR_CLAUDE_MODEL": (ORCHESTRATION_CONFIG, "orchestrator_claude_model"),
         "SHADOW_CURSOR_ORCHESTRATOR_CLAUDE_EFFORT": (ORCHESTRATION_CONFIG, "orchestrator_claude_effort"),

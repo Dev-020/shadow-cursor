@@ -316,6 +316,7 @@ def test_the_rules_are_unchanged_when_the_middleman_is_off(monkeypatch):
         assert rules_off.endswith("end with [POINT:none].")
 
 
+@pytest.mark.usefixtures("orchestrator_on")
 def test_the_deeper_rule_comes_after_the_elevation_rule_when_both_are_on(monkeypatch):
     module = _pointing_module_built_with(monkeypatch, middleman_on=True, elevation_on=True)
     for rules in (module.AGY_POINTING_RULES, module.CLAUDE_POINTING_RULES, module.HERMES_POINTING_RULES):

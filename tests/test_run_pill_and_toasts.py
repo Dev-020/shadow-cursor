@@ -414,6 +414,7 @@ class FakeDashboard(QObject):
 
 
 @pytest.mark.medium
+@pytest.mark.usefixtures("orchestrator_on")
 def test_the_watcher_feeds_the_pill_and_the_toasts(overlay):
     snaps = [summary(notifications=[notice("Run run-0021 needs a look", rowid=5)], cursor=5)]
     watcher = RunWatcher(cursor=4, snapshot_fn=lambda **kwargs: snaps[-1])

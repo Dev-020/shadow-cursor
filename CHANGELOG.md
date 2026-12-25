@@ -9,6 +9,17 @@ and patch versions (`0.Y.Z`) cover fixes.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-25
+
+### Added
+
+- The middle-man can now see the figures it draws: opening a figure gives it the picture as well as its description.
+
+### Changed
+
+- The orchestrator is now off by default, and nothing on screen offers it: Full Shadow shows your artifacts, the work log and settings, `Alt + F1` says it is turned off, and the middle-man no longer proposes handing work over. Saved runs and work not yet merged are kept on disk. To turn it back on, use Settings → Agents → Orchestrator and restart.
+- The default AGY models are now `gemini-helium-medium` for the front line, the middle-man and workers, and `gemini-4-neon-high` for the orchestrator, because AGY no longer offers the old ones. A model you chose yourself is not changed.
+
 ## [0.2.3] - 2026-12-25
 
 ### Security

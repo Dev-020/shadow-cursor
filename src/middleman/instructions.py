@@ -20,6 +20,29 @@ If you don't know something, say so.
 """
 
 
+_MIDDLEMAN_INTRO_ON = (
+    "You are the middle-man inside Shadow Cursor, a desktop assistant. A fast pointing agent answers "
+    "quick questions about the user's screen, and a coding orchestrator carries out larger tasks. "
+    "You sit between them: a patient explainer for questions that need more than a sentence."
+)
+
+_MIDDLEMAN_INTRO_OFF = (
+    "You are the middle-man inside Shadow Cursor, a desktop assistant. A fast pointing agent answers "
+    "quick questions about the user's screen; you are the patient explainer for questions that need "
+    "more than a sentence."
+)
+
+
+def middleman_intro(*, orchestrator_enabled: bool | None = None) -> str:
+    """The middle-man's base instructions, omitting the orchestrator when it is off (#169)."""
+    if orchestrator_enabled is None:
+        from src.config import ORCHESTRATION_CONFIG
+        orchestrator_enabled = ORCHESTRATION_CONFIG.enabled
+    if orchestrator_enabled:
+        return MIDDLEMAN_INSTRUCTIONS_V0.strip()
+    return MIDDLEMAN_INSTRUCTIONS_V0.replace(_MIDDLEMAN_INTRO_ON, _MIDDLEMAN_INTRO_OFF, 1).strip()
+
+
 # Added to AGY's first turn, and only when the session has a tool token (#063 MM5a, decision 14):
 # AGY's own listing and search tools go unused (MM1 live check, finding F2), so the app provides two.
 # The wording is a first version, reviewed with the rest in MM14.
@@ -127,15 +150,19 @@ def middleman_web_paragraph(engine: str) -> str:
     return ""
 
 
-def middleman_instructions(engine: str) -> str:
+def middleman_instructions(engine: str, *, orchestrator_enabled: bool | None = None) -> str:
     """The complete system prompt for the middle-man on `engine` (#063 MM5b, MM10, MM11, MM12, #094)."""
+    if orchestrator_enabled is None:
+        from src.config import ORCHESTRATION_CONFIG
+        orchestrator_enabled = ORCHESTRATION_CONFIG.enabled
     parts = [
-        MIDDLEMAN_INSTRUCTIONS_V0.strip(),
+        middleman_intro(orchestrator_enabled=orchestrator_enabled),
         MIDDLEMAN_ARTIFACTS_PARAGRAPH.strip(),
         MIDDLEMAN_FIGURES_PARAGRAPH.strip(),
-        MIDDLEMAN_ELEVATION_PARAGRAPH.strip(),
-        middleman_pointing_paragraph(engine),
     ]
+    if orchestrator_enabled:
+        parts.append(MIDDLEMAN_ELEVATION_PARAGRAPH.strip())
+    parts.append(middleman_pointing_paragraph(engine))
     eng = str(engine).strip().lower()
     if eng == "claude":
         web = middleman_web_paragraph(eng)
@@ -152,10 +179,10 @@ MIDDLEMAN_PI_LOOK_FIRST_PARAGRAPH = """\
 Your tags are drawn on the latest screenshot you've seen, which may be out of date. Before you point, mark or highlight anything, and before you answer about what's on the screen, call `look`, unless you already looked in this same question and nothing has changed since."""
 
 
-def pi_system_prompt(roots) -> str:
+def pi_system_prompt(roots, *, orchestrator_enabled: bool | None = None) -> str:
     """The system prompt for the Pi middle-man (#070 Phase B, D5, H2)."""
     return (
-        f"{middleman_instructions('pi')}\n\n"
+        f"{middleman_instructions('pi', orchestrator_enabled=orchestrator_enabled)}\n\n"
         f"{middleman_web_paragraph('pi').strip()}\n\n"
         f"{agy_roots_line(roots)}\n\n"
         f"{MIDDLEMAN_PI_TOOLS_PARAGRAPH.strip()}\n\n"

@@ -81,7 +81,7 @@ def test_orchestrations_models_default_and_override(monkeypatch):
     config = OrchestrationConfig()
     assert (config.orchestrator_claude_model, config.orchestrator_claude_effort) == ("claude-opus-5-5", "medium")
     assert (config.worker_claude_model, config.worker_claude_effort) == ("claude-sonnet-5-5", "medium")
-    assert (config.orchestrator_agy_model, config.worker_agy_model) == ("gemini-4-argon-high", "gemini-3.8-flash-medium")
+    assert (config.orchestrator_agy_model, config.worker_agy_model) == ("gemini-4-neon-high", "gemini-helium-medium")
     for name in names:
         monkeypatch.setenv(f"SHADOW_CURSOR_{name}", f"x-{name.lower()}")
     config = OrchestrationConfig()
@@ -236,7 +236,7 @@ def test_frontline_engine_models_default_and_overrides(monkeypatch):
     cfg = EngineConfig()
     assert cfg.claude_model == "claude-sonnet-5-5"
     assert cfg.claude_effort == "medium"
-    assert cfg.agy_model == "gemini-3.8-flash-medium"
+    assert cfg.agy_model == "gemini-helium-medium"
 
     # Set custom values
     monkeypatch.setenv("SHADOW_CURSOR_FRONTLINE_CLAUDE_MODEL", "custom-claude-3-opus")
@@ -256,7 +256,7 @@ def test_frontline_engine_models_default_and_overrides(monkeypatch):
     cfg_blank = EngineConfig()
     assert cfg_blank.claude_model == "claude-sonnet-5-5"
     assert cfg_blank.claude_effort == "medium"
-    assert cfg_blank.agy_model == "gemini-3.8-flash-medium"
+    assert cfg_blank.agy_model == "gemini-helium-medium"
 
 
 def test_middleman_idle_stop_default_and_overrides(monkeypatch):

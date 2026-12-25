@@ -195,6 +195,7 @@ def test_open_folder_opens_an_existing_worktree(app, tmp_path, monkeypatch):
 
 
 @pytest.mark.medium
+@pytest.mark.usefixtures("orchestrator_on")
 def test_opening_the_dashboard_fetches_kept_work_of_every_run_off_the_qt_thread(app, make_canvas, tmp_path):
     old = entry("run-0007", 1)
     host = FakeHost(tmp_path, kept_all=[old])
@@ -208,6 +209,7 @@ def test_opening_the_dashboard_fetches_kept_work_of_every_run_off_the_qt_thread(
 
 
 @pytest.mark.medium
+@pytest.mark.usefixtures("orchestrator_on")
 def test_attaching_to_a_run_fetches_it_again(app, make_canvas, tmp_path):
     host = FakeHost(tmp_path)
     canvas = make_canvas(host=host)
@@ -218,6 +220,7 @@ def test_attaching_to_a_run_fetches_it_again(app, make_canvas, tmp_path):
 
 
 @pytest.mark.medium
+@pytest.mark.usefixtures("orchestrator_on")
 def test_the_dashboard_names_the_attached_run_on_attach_not_from_the_fetch(app, make_canvas, tmp_path):
     """Review nit N4: the swarm view's attached run is set when the dashboard attaches, and a
     kept_work_all result never changes it."""
@@ -240,6 +243,7 @@ def test_the_dashboard_names_the_attached_run_on_attach_not_from_the_fetch(app, 
 
 
 @pytest.mark.medium
+@pytest.mark.usefixtures("orchestrator_on")
 def test_discard_in_the_section_calls_discard_kept_work_for_that_run_and_refreshes(app, make_canvas, tmp_path):
     live = repo_run(tmp_path)  # the attached run is another one
     old = entry("run-0007", 1)
@@ -266,6 +270,7 @@ def test_discard_in_the_section_calls_discard_kept_work_for_that_run_and_refresh
 
 
 @pytest.mark.medium
+@pytest.mark.usefixtures("orchestrator_on")
 def test_a_refused_discard_says_why(app, make_canvas, tmp_path):
     old = entry("run-0007", 1)
     host = FakeHost(tmp_path, kept_all=[old], discard_kept_work={"refused": "its close is still running"})
@@ -279,6 +284,7 @@ def test_a_refused_discard_says_why(app, make_canvas, tmp_path):
 
 
 @pytest.mark.medium
+@pytest.mark.usefixtures("orchestrator_on")
 def test_a_stop_refreshes_the_kept_work_of_every_run(app, make_canvas, tmp_path):
     run = repo_run(tmp_path)
     wid = add_worker(tmp_path, run.run_id)

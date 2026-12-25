@@ -6,6 +6,8 @@ import threading
 import time
 from types import SimpleNamespace
 
+import pytest
+
 from src.cli_session import TurnContext
 from src.config import ENGINE_CONFIG, HISTORY_CONFIG, MiddlemanConfig
 from src.middleman.turns_artifacts import ArtifactCoordinator
@@ -61,6 +63,7 @@ def _make_exchange(exchange_id="ex-1", prompt="Help me", capture=None):
     )
 
 
+@pytest.mark.usefixtures("orchestrator_on")
 def test_elevation_coordinator_stages_and_approves_off_qt_thread(tmp_path):
     thread = _FakeThread()
     store = _FakeStore()
@@ -122,6 +125,7 @@ def test_elevation_coordinator_stages_and_approves_off_qt_thread(tmp_path):
     assert not coord.pending_notes
 
 
+@pytest.mark.usefixtures("orchestrator_on")
 def test_elevation_coordinator_decline_records_to_store(tmp_path):
     thread = _FakeThread()
     store = _FakeStore()

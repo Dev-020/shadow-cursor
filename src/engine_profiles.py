@@ -271,8 +271,8 @@ def is_claude_not_logged_in(text: str) -> bool:
 # and are passed by flag; `--restricted` ignores the shared profile's own settings.json.
 
 AGENTS_NOT_LOGGED_IN_NOTICE = (
-    "Claude isn't signed in for Shadow Cursor's agents, so Claude orchestration sessions can't "
-    f"work. Run once: {AGENTS_LOGIN_COMMAND}"
+    "Claude isn't signed in for Shadow Cursor's agents, so the middle-man and Claude orchestration "
+    f"sessions can't work. Run once: {AGENTS_LOGIN_COMMAND}"
 )
 _AGENTS_LOGIN_NOTICE_SENT = False
 _AGENTS_LOGIN_NOTICE_LOCK = threading.Lock()
@@ -959,7 +959,7 @@ def login_claude(config: EngineConfig = ENGINE_CONFIG, profile: str = "frontline
     shared by every Claude orchestration session, `login agents`)."""
     if profile == "agents":
         env = dict(os.environ, **prepare_agents_claude_env(config))
-        folder, what = config.agents_claude_profile_dir, "the orchestrator and its Claude workers"
+        folder, what = config.agents_claude_profile_dir, "the middle-man, the orchestrator and its Claude workers"
     elif profile == "frontline":
         env = dict(os.environ, **prepare_claude_profile(config))
         folder, what = config.claude_profile_dir, "the prompt bar"

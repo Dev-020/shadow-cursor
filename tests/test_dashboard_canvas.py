@@ -24,7 +24,7 @@ from src.config import DASHBOARD_CONFIG
 from src.base_widget import BaseDashboardWidget
 from src.dashboard import DashboardCanvas, DashboardTopBar
 
-pytestmark = pytest.mark.medium
+pytestmark = [pytest.mark.medium, pytest.mark.usefixtures("orchestrator_on")]
 
 
 @pytest.fixture(scope="module")

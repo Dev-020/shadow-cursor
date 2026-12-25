@@ -19,6 +19,8 @@ from types import SimpleNamespace
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 import pytest
+
+pytestmark = pytest.mark.usefixtures("orchestrator_on")
 from PyQt6.QtWidgets import QApplication
 
 import src.dashboard as dashboard_module

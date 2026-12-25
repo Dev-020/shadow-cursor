@@ -418,7 +418,7 @@ import os, sys
 from src.settings_store import SETTINGS
 from src.settings_editor import DEFAULTS, LIVE_TARGETS
 targets = LIVE_TARGETS()
-assert len(DEFAULTS) == len(SETTINGS) == 32
+assert len(DEFAULTS) == len(SETTINGS) == 33
 for s in SETTINGS:
     obj, field = targets[s.name]
     raw = getattr(obj, field)
@@ -566,10 +566,45 @@ def test_clear_frontline_model_calls_recycle(tmp_path):
     ch_agy = editor.clear("SHADOW_CURSOR_FRONTLINE_AGY_MODEL")
     assert ch_agy == Change(
         True,
-        "Frontline AGY model: back to gemini-3.8-flash-medium (the default). It applies from that agent's next session.",
+        "Frontline AGY model: back to gemini-helium-medium (the default). It applies from that agent's next session.",
     )
-    assert fake_engine.agy_model == "gemini-3.8-flash-medium"
+    assert fake_engine.agy_model == "gemini-helium-medium"
     assert recycled == ["agy"]
+
+
+def test_agy_defaults_match_between_config_and_settings_editor_and_avoid_removed_models(monkeypatch):
+    from src.config import EngineConfig, MiddlemanConfig, OrchestrationConfig
+    from src.settings_editor import DEFAULTS
+
+    for key in (
+        "SHADOW_CURSOR_FRONTLINE_AGY_MODEL",
+        "SHADOW_CURSOR_MIDDLEMAN_AGY_MODEL",
+        "SHADOW_CURSOR_ORCHESTRATOR_AGY_MODEL",
+        "SHADOW_CURSOR_WORKER_AGY_MODEL",
+    ):
+        monkeypatch.delenv(key, raising=False)
+
+    engine_cfg = EngineConfig()
+    mm_cfg = MiddlemanConfig()
+    orch_cfg = OrchestrationConfig()
+
+    pairs = {
+        "SHADOW_CURSOR_FRONTLINE_AGY_MODEL": engine_cfg.agy_model,
+        "SHADOW_CURSOR_MIDDLEMAN_AGY_MODEL": mm_cfg.agy_model,
+        "SHADOW_CURSOR_ORCHESTRATOR_AGY_MODEL": orch_cfg.orchestrator_agy_model,
+        "SHADOW_CURSOR_WORKER_AGY_MODEL": orch_cfg.worker_agy_model,
+    }
+    for key, cfg_val in pairs.items():
+        assert DEFAULTS[key] == cfg_val, f"Mismatch for {key}: {DEFAULTS[key]!r} != {cfg_val!r}"
+        assert not cfg_val.startswith("gemini-3.8-"), f"{key} uses removed model {cfg_val!r}"
+        assert not cfg_val.startswith("gemini-4-argon-"), f"{key} uses removed model {cfg_val!r}"
+        assert not DEFAULTS[key].startswith("gemini-3.8-")
+        assert not DEFAULTS[key].startswith("gemini-4-argon-")
+
+    assert pairs["SHADOW_CURSOR_FRONTLINE_AGY_MODEL"] == "gemini-helium-medium"
+    assert pairs["SHADOW_CURSOR_MIDDLEMAN_AGY_MODEL"] == "gemini-helium-medium"
+    assert pairs["SHADOW_CURSOR_WORKER_AGY_MODEL"] == "gemini-helium-medium"
+    assert pairs["SHADOW_CURSOR_ORCHESTRATOR_AGY_MODEL"] == "gemini-4-neon-high"
 
 
 @pytest.mark.medium

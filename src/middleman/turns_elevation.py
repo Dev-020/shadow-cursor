@@ -117,11 +117,17 @@ class ElevationCoordinator:
         engine_state_getter: Callable[[], Tuple[str, str, Optional[str]]],
         open_exchanges_getter: Callable[[], Dict[str, _Exchange]],
         session_exchange_ids_getter: Callable[[], set],
+        orchestrator_enabled: Optional[bool] = None,
     ) -> None:
+        from src.config import ORCHESTRATION_CONFIG
+
         self._config = config
         self._thread = thread
         self._store = store
-        self._run_host = run_host
+        self._orchestrator_enabled = (
+            ORCHESTRATION_CONFIG.enabled if orchestrator_enabled is None else bool(orchestrator_enabled)
+        )
+        self._run_host = run_host if self._orchestrator_enabled else None
         self._artifacts_getter = artifacts_getter
         self._send = send_fn
         self._session_getter = session_getter
@@ -293,6 +299,8 @@ class ElevationCoordinator:
         self, ex: _Exchange, goal: Any, notes: Any, target: Any, artifacts: Optional[Any] = None
     ) -> None:
         """Stages an elevation proposal and adds its pending card to the exchange (Qt thread)."""
+        if not self._orchestrator_enabled:
+            return
         goal_text = str(goal or "").strip()
         notes_text = str(notes or "").strip() if notes else ""
         target_dict = target if isinstance(target, dict) else {}
@@ -358,6 +366,9 @@ class ElevationCoordinator:
         """Approves a pending elevation proposal and hands off on a daemon thread (Qt thread)."""
         if closed:
             return
+        if not self._orchestrator_enabled:
+            self._send("elevation_approved", exchange_id, elevation_id, {"off": True})
+            return
         staged = self.elevations.get(elevation_id)
         if staged is None or staged.exchange_id != exchange_id:
             return
@@ -397,7 +408,9 @@ class ElevationCoordinator:
             return
         staged._state = "approved"
         result_line = describe_hand_off(result)
-        refused = isinstance(result, dict) and ("refused" in result or bool(result.get("unavailable")))
+        refused = isinstance(result, dict) and (
+            "refused" in result or bool(result.get("unavailable")) or bool(result.get("off"))
+        )
         self._thread.set_elevation_state(
             exchange_id, elevation_id, "refused" if refused else "approved", result_text=result_line
         )

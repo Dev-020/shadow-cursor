@@ -20,6 +20,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.usefixtures("orchestrator_on")
+
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from src.cli_session import CliTurn, EngineSignals, TurnContext
@@ -344,7 +346,7 @@ def test_the_agy_command_line_is_exactly_this(tmp_path, folders):
     session, _ = make(tmp_path, folders, engine="agy", cls=MiddlemanSession)
     assert session._command() == [
         "agy.exe", "--input-format", "stream-json", "--output-format", "stream-json",
-        "--model", "gemini-3.8-flash-high",
+        "--model", "gemini-helium-medium",
     ]
 
 
@@ -927,7 +929,7 @@ def test_the_header_names_agy_and_has_no_secret(tmp_path, folders):
     finally:
         session.stop()
     header = json.loads(read_stream(session)[0])
-    assert (header["engine"], header["model"], header["effort"]) == ("agy", "gemini-3.8-flash-high", None)
+    assert (header["engine"], header["model"], header["effort"]) == ("agy", "gemini-helium-medium", None)
     assert set(header) == {"type", "agent", "session_id", "engine", "model", "effort", "started_at"}
     assert [json.loads(line).get("event") for line in read_stream(session)[1:]][0] == "init"
 

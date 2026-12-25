@@ -21,7 +21,7 @@ from src.dashboard import DashboardCanvas
 from src.chat_widget import ChatWidget, ApprovalCard, EmptyOrchestrationView
 from src.task_widget import InspectorWidget, EmptyStepView, StepNodeState
 
-pytestmark = pytest.mark.medium
+pytestmark = [pytest.mark.medium, pytest.mark.usefixtures("orchestrator_on")]
 
 
 @pytest.fixture(scope="module")

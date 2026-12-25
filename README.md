@@ -16,8 +16,8 @@ Traditional desktop overlays either steal window focus, block mouse clicks, or g
 2. **Action "Flight" Mode:** When an AI agent needs to point something out, highlight a button, or guide your attention, the pointer detaches and sweeps across your screen along a smooth quadratic Bézier curve ($B(t)$ swoop), lands on the target coordinate, reveals an interactive label bubble, and returns back to your cursor.
 3. **100% Click-Through:** Mouse clicks and keypresses pass straight through to whatever game, IDE, or browser is active. Focus is never stolen.
 4. **Agent Decoupled:** Driven by a local HTTP bridge (`http://127.0.0.1:32123`) matching the OpenClicky standard. Any agent runtime can command the overlay via simple JSON payloads.
-5. **A built-in assistant:** A prompt capsule by your cursor for quick pointing questions, and a HUD with a reading panel for a longer back-and-forth next to the thing on screen, with Markdown and math. In the HUD you talk to the **middle-man**, an explainer that can look at your screen, point, read your project's files, write documents and draw figures, and propose work for the orchestrator.
-6. **Full Shadow:** A dashboard (`Alt + F2`) where an Orchestrator Agent plans coding work and runs worker agents in their own git worktrees, under guardrails fixed in code.
+5. **A built-in assistant:** A prompt capsule by your cursor for quick pointing questions, and a HUD with a reading panel for a longer back-and-forth next to the thing on screen, with Markdown and math. In the HUD you talk to the **middle-man**, an explainer that can look at your screen, point, read your project's files, write documents and draw figures, and, with the orchestrator on, propose work for it.
+6. **Full Shadow:** A dashboard (`Alt + F2`) for your artifacts, the work log and settings. It can also run an Orchestrator Agent that plans coding work and runs worker agents in their own git worktrees, under guardrails fixed in code; the orchestrator is off unless you turn it on.
 
 **Where it comes from.** Shadow Cursor is inspired by Farza's [Clicky](https://github.com/farzaa/clicky) and Jason Kneen's [OpenClicky](https://github.com/jasonkneen/openclicky), which run only on macOS (AppKit, SwiftUI, ScreenCaptureKit). It brings the same idea to Windows:
 - **The platform:** Win32, the Desktop Window Manager and PyQt6.
@@ -93,11 +93,11 @@ Run it with `python`, from any folder. Quit Shadow Cursor first when you rebuild
 **One shortcut per setup.** `--name` adds a shortcut called "Shadow Cursor (NAME)"; `--target-repo` is the repository the orchestrator works on and the middle-man may read (any existing folder; it needn't be a git repository, but orchestration runs are refused in one that isn't, and the middle-man can't read a drive root, your home folder, `C:\Projects` itself or `%LOCALAPPDATA%\ShadowCursor`); `--set NAME=VALUE` sets any `SHADOW_CURSOR_*` setting (upper-case names only), repeatable:
 ```bash
 python tools/install_launcher.py --name Work --target-repo C:/Projects/Work
-python tools/install_launcher.py --name Agy --set SHADOW_CURSOR_ORCHESTRATOR_ENGINE=agy
+python tools/install_launcher.py --name Agy --set SHADOW_CURSOR_MIDDLEMAN_ENGINE=agy
 ```
-The plain "Shadow Cursor" shortcut has no flags, so it targets this repository, like `python src/main.py` run from here. The same flags work on the command line: `python src/main.py --target-repo C:/Projects/Work --set SHADOW_CURSOR_ORCHESTRATOR_ENGINE=agy`. A bad flag is refused with a message (a message box when started from a shortcut).
+The plain "Shadow Cursor" shortcut has no flags, so it targets this repository, like `python src/main.py` run from here. The same flags work on the command line: `python src/main.py --target-repo C:/Projects/Work --set SHADOW_CURSOR_MIDDLEMAN_ENGINE=agy`. A bad flag is refused with a message (a message box when started from a shortcut).
 
-**Switching the target while the app runs.** In Full Shadow (`Alt + F2`), the **Settings** widget's **Target & trust** page switches the target, and the choice is kept across restarts in `settings.json`. A new folder starts read-only: the middle-man can read it, but hand-offs are refused until you trust it there. Each trusted folder keeps its own verify command, which runs in a worker's worktree before its work is merged; leave it blank for a folder with no tests, such as a vault. A change to it applies from the next close. A switch or a revoke that would stop a run asks first. A target set with `--target-repo` or `SHADOW_CURSOR_TARGET_REPO` is locked for that launch. The plain shortcut targets this repository only until you've picked a target.
+**Switching the target while the app runs.** In Full Shadow (`Alt + F2`), the **Settings** widget's **Target & trust** page switches the target, and the choice is kept across restarts in `settings.json`. A new folder starts read-only: the middle-man can read it, but hand-offs are refused until you trust it there. Each trusted folder keeps its own verify command, which runs in a worker's worktree before its work is merged; leave it blank for a folder with no tests, such as a vault. A change to it applies from the next close. A switch or a revoke that would stop a run asks first. A target set with `--target-repo` or `SHADOW_CURSOR_TARGET_REPO` is locked for that launch. The plain shortcut targets this repository only until you've picked a target. With the orchestrator off, the page only switches the folder the middle-man reads.
 
 **Letting the middle-man read several folders.** The orchestrator works on one repository, but the middle-man can read more than one folder. `SHADOW_CURSOR_MIDDLEMAN_READ_ROOTS` lists them, separated by `;`. This shortcut keeps the orchestrator on Work and lets the middle-man read Work and this repository:
 ```bash
@@ -112,7 +112,7 @@ The list replaces the target repository for the middle-man, so include the targe
 | Group | Settings |
 |---|---|
 | Target | `TARGET_REPO` |
-| Orchestrator | `ORCHESTRATOR_ENGINE`, `ORCHESTRATOR_CLAUDE_MODEL`, `ORCHESTRATOR_CLAUDE_EFFORT`, `ORCHESTRATOR_AGY_MODEL` |
+| Orchestrator | `ORCHESTRATOR_ENABLED`, `ORCHESTRATOR_ENGINE`, `ORCHESTRATOR_CLAUDE_MODEL`, `ORCHESTRATOR_CLAUDE_EFFORT`, `ORCHESTRATOR_AGY_MODEL` |
 | Workers | `WORKER_CLAUDE_MODEL`, `WORKER_CLAUDE_EFFORT`, `WORKER_AGY_MODEL` |
 | Middle-man | `MIDDLEMAN_ENABLED`, `MIDDLEMAN_ENGINE`, `MIDDLEMAN_READ_ROOTS`, `MIDDLEMAN_AUTO_DEEPER`, `MIDDLEMAN_LOOK_REQUIRES_CAMERA` |
 | Middle-man's models | `MIDDLEMAN_CLAUDE_MODEL`, `MIDDLEMAN_CLAUDE_EFFORT`, `MIDDLEMAN_AGY_MODEL`, `MIDDLEMAN_PI_MODEL`, `MIDDLEMAN_PI_THINKING` |
@@ -166,10 +166,10 @@ See [`API.md`](API.md) for every endpoint (`/cursor`, `/cursors`, `/highlight`, 
 
 ### 4. Use the Prompt Capsule
 Press **`Ctrl + Alt + Space`** to open the prompt capsule next to your cursor, type a question, and submit with **`Ctrl + Space`**.
-* **`Tab`** switches engine (`↑` / `↓` move the caret): **Claude** (default, `claude-sonnet-5-5`, medium effort) or **AGY** (`gemini-3.8-flash-medium`). The `claude` and `agy.exe` CLIs must be installed and signed in; Claude needs a one-time `python -m src.engine_profiles login claude`. A local **Hermes** engine is optional.
+* **`Tab`** switches engine (`↑` / `↓` move the caret): **Claude** (default, `claude-sonnet-5-5`, medium effort) or **AGY** (`gemini-helium-medium`). The `claude` and `agy.exe` CLIs must be installed and signed in; Claude needs a one-time `python -m src.engine_profiles login claude`. A local **Hermes** engine is optional.
 * Shadow Cursor screenshots the monitor under your mouse, the model answers with a short sentence plus reply tags (`[POINT]`, `[MARKER]`, `[HIGHLIGHT]`, `[NOTE]`, `[ARROW]`, `[PATH]`, `[CAPTION]`, `[CLEAR]`), and the tags are drawn on screen. The answer shows on a response card by the cursor, with Markdown and math.
 * **`Ctrl + Shift + S`**, or the camera button, sends the next prompt without a screenshot. It turns back on after each send.
-* **`Alt + F1`** hands the prompt to the Orchestrator Agent instead (see step 7).
+* **`Alt + F1`** hands the prompt to the Orchestrator Agent instead, when it is on (see step 7); when it is off, a card says so.
 * **`Shift + Esc`** cancels the running and queued prompts, from any app while one is queued or running (an orchestrator run is never stopped by it); **`Esc`** hides the capsule.
 
 ### 5. Use the HUD and Its Reading Panel
@@ -183,16 +183,18 @@ Press **`Ctrl + Alt + Space`** to open the prompt capsule next to your cursor, t
 
 ### 6. Ask the Middle-man
 The HUD's target chip shows who answers: **Middle-man** (the default) or **Frontline** (the capsule's quick pointing agent). Click it to switch.
-* **Longer answers.** The middle-man writes as much as the question needs, streamed into the panel, with Markdown and math. It runs on Claude (`claude-opus-5-5`, high effort) or AGY (`gemini-3.8-flash-high`); `Tab` or a click on the engine label switches it while it's idle.
+* **Longer answers.** The middle-man writes as much as the question needs, streamed into the panel, with Markdown and math. It runs on Claude (`claude-opus-5-5`, high effort) or AGY (`gemini-helium-medium`); `Tab` or a click on the engine label switches it while it's idle.
 * **Your screen.** With the camera on, your screenshot goes with the question; it can also take a fresh one with `look`. It can point and mark things like the frontline, and put a one-line takeaway on the card by your cursor.
 * **Your files.** It reads, lists and searches files in the target repository (or the folders in `SHADOW_CURSOR_MIDDLEMAN_READ_ROOTS`; see "One shortcut per setup" above), never elsewhere, and never runs commands. A `.shadowcursorignore` file in a folder's top level hides files from it (a subset of `.gitignore`).
-* **Documents and figures.** Ask for notes, a derivation or a write-up, or for a graph of a function or data. Each appears as a row in the panel: **Open** shows it in QuickLook (`SHADOW_CURSOR_QUICKLOOK_COMMAND`, default `ql`; without it, your default app), and **Save as** copies it where you choose. Revisions become new versions. Figures are drawn by the app from a description, never from code the agent writes.
-* **Handing work on.** When you want real work done in a repository, it proposes it on a card. Nothing starts until you press **Approve**; **Decline** drops it.
+* **Documents and figures.** Ask for notes, a derivation or a write-up, or for a graph of a function or data. Each appears as a row in the panel: **Open** shows it in QuickLook (`SHADOW_CURSOR_QUICKLOOK_COMMAND`, default `ql`; without it, your default app), and **Save as** copies it where you choose. Revisions become new versions. Figures are drawn by the app from a description, never from code the agent writes, and the middle-man can open one again and see it.
+* **Handing work on.** With the orchestrator on, when you want real work done in a repository, it proposes it on a card. Nothing starts until you press **Approve**; **Decline** drops it.
 * **From the capsule.** When a quick question deserves more, the frontline answers briefly and hands it to the middle-man, whose full answer appears in the HUD.
 * `SHADOW_CURSOR_MIDDLEMAN_ENABLED=0` turns the middle-man off; the HUD then talks to the frontline.
 
 ### 7. Run Agents from Full Shadow
-Press **`Alt + F2`** for the Full Shadow dashboard, or **`Alt + F1`** in the capsule or the HUD to hand a request to the Orchestrator Agent.
+Press **`Alt + F2`** for the Full Shadow dashboard: your artifacts, the work log and settings.
+
+The orchestrator is off by default. Turn it on in **Settings → Agents → Orchestrator** (or with `--set SHADOW_CURSOR_ORCHESTRATOR_ENABLED=1`) and restart. Full Shadow then also shows the orchestrator chat and its agents, and **`Alt + F1`** in the capsule or the HUD hands a request to it. With it on:
 * The orchestrator plans the work, starts worker agents in their own git worktrees, and merges what passes its checks. Chat, the Swarm cards and the Work log follow the run live.
 * What agents may run and where they may write is fixed in code (`src/orchestration/policy.py`), not left to the agents.
 * Claude agents share one login: run `python -m src.engine_profiles login agents` once.

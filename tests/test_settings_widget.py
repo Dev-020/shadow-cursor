@@ -679,7 +679,7 @@ from PyQt6.QtWidgets import (
 )
 from src.settings_editor import PAGES, SettingsEditor
 
-pytestmark = pytest.mark.medium
+pytestmark = [pytest.mark.medium, pytest.mark.usefixtures("orchestrator_on")]
 
 
 def make_fake_editor(tmp_path, locked=(), settings_data=None):

@@ -376,7 +376,7 @@ AGY_POINTING_RULES = (
     with_deeper_rule(
         with_elevation_rule(
             _POINTING_REPLY_RULES_GRID,  # backlog #033
-            ORCHESTRATION_CONFIG.allow_model_elevation,
+            ORCHESTRATION_CONFIG.enabled and ORCHESTRATION_CONFIG.allow_model_elevation,
         ),
         MIDDLEMAN_CONFIG.enabled,
     )
@@ -387,7 +387,10 @@ HERMES_POINTING_RULES = (
     _POINTING_INTRO +
     "- A screenshot of the user's screen, taken when they asked, is attached to the query.\n" +
     with_deeper_rule(
-        with_elevation_rule(_POINTING_REPLY_RULES, ORCHESTRATION_CONFIG.allow_model_elevation),
+        with_elevation_rule(
+            _POINTING_REPLY_RULES,
+            ORCHESTRATION_CONFIG.enabled and ORCHESTRATION_CONFIG.allow_model_elevation,
+        ),
         MIDDLEMAN_CONFIG.enabled,
     )
 )
@@ -397,7 +400,10 @@ CLAUDE_POINTING_RULES = (
     _POINTING_INTRO +
     "- A screenshot of the user's screen, taken when they asked, is attached to each question with its pixel size.\n" +
     with_deeper_rule(
-        with_elevation_rule(_POINTING_REPLY_RULES, ORCHESTRATION_CONFIG.allow_model_elevation),
+        with_elevation_rule(
+            _POINTING_REPLY_RULES,
+            ORCHESTRATION_CONFIG.enabled and ORCHESTRATION_CONFIG.allow_model_elevation,
+        ),
         MIDDLEMAN_CONFIG.enabled,
     )
 )
@@ -407,7 +413,10 @@ PI_POINTING_RULES = (
     _POINTING_INTRO +
     "- A screenshot of the user's screen, taken when they asked, is attached to each question with its pixel size.\n" +
     with_deeper_rule(
-        with_elevation_rule(_POINTING_REPLY_RULES, ORCHESTRATION_CONFIG.allow_model_elevation),
+        with_elevation_rule(
+            _POINTING_REPLY_RULES,
+            ORCHESTRATION_CONFIG.enabled and ORCHESTRATION_CONFIG.allow_model_elevation,
+        ),
         MIDDLEMAN_CONFIG.enabled,
     )
 )

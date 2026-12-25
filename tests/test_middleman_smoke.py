@@ -18,6 +18,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.usefixtures("orchestrator_on")
+
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from src.config import ENGINE_CONFIG, MiddlemanConfig, OrchestrationConfig
@@ -183,7 +185,7 @@ def test_show_command_prints_agys_grants_and_deny_list(setup, repo):
     code, out, _ = go(setup, ["--show-command", "--engine", "agy", "--no-tools", "--root", str(repo)],
                       factory=refuse_to_build)  # (--no-tools: MM1's grants, without the app's tools)
     assert code == 0
-    assert "command (agy):" in out and "  --model gemini-3.8-flash-high" in out and "--tools" not in out
+    assert "command (agy):" in out and "  --model gemini-helium-medium" in out and "--tools" not in out
     posix = str(repo).replace(os.sep, "/")
     assert f"    read_file({posix})" in out
     assert f"    read_file({posix}/.env)" in out and f"    read_file({posix}/private)" in out
@@ -341,7 +343,7 @@ def test_agy_answers_through_the_same_tool(setup, repo):
     code, out, sessions = go(setup, ["--engine", "agy", "--root", str(repo), "Explain eigenvalues"])
     assert code == 0 and sessions.built[0].engine == "agy"
     assert "Hello from AGY, " + chr(10) + "[tool] list_dir" + chr(10) + "done." in out  # the tool line breaks the text
-    assert "[session] agy / gemini-3.8-flash-high; reads: " in out
+    assert "[session] agy / gemini-helium-medium; reads: " in out
     assert "[tool] list_dir" in out and "[context] 11,040 tokens" in out
 
 

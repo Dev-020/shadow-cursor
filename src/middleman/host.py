@@ -417,7 +417,7 @@ class MiddlemanHost:
                     lambda tool, detail: self._on_tool_refusal(generation, tool, detail),
                     look=lambda: self._do_look(generation, engine),
                     elevate=lambda args: self._do_propose_elevation(generation, args),
-                    artifacts=lambda tool, args: self._do_artifacts(generation, tool, args),
+                    artifacts=lambda tool, args: self._do_artifacts(generation, tool, args, engine=engine),
                 )
             except Exception as e:  # noqa: BLE001 -- the reason names nothing the service said
                 log(f"middleman host: the tool service refused a session ({type(e).__name__})")
@@ -758,6 +758,9 @@ class MiddlemanHost:
         if context is None:
             return _refusal(None, "No question is being answered, so nothing was proposed.")
 
+        if not self._orchestration_config.enabled:
+            return _refusal(context, "Shadow Cursor's orchestrator is turned off. Tell the user it can't be handed over now.")
+
         if self._elevation_target is None:
             return _refusal(context, "Shadow Cursor's orchestrator isn't available. Tell the user it can't be handed over now.")
 
@@ -815,7 +818,7 @@ class MiddlemanHost:
             "version": record.version,
         }
 
-    def _do_artifacts(self, generation: int, tool: str, args: dict) -> dict:
+    def _do_artifacts(self, generation: int, tool: str, args: dict, engine: Optional[str] = None) -> dict:
         """The host's callable for artifact tools (#063 MM11, decisions 7, 8)."""
         with self._lock:
             context = self._running if self._current(generation) else None
@@ -890,27 +893,62 @@ class MiddlemanHost:
                 if record is None:
                     ver_str = f" version {version}" if version is not None else ""
                     return {"refused": f"Artifact '{artifact_id}'{ver_str} not found."}
-                if not Path(record.path).resolve().is_relative_to(store.folder.resolve()):
+                folder_resolved = store.folder.resolve()
+                record_path = Path(record.path).resolve()
+                if not record_path.is_relative_to(folder_resolved):
                     return {"refused": f"Artifact '{artifact_id}' path resolves outside artifacts directory."}
                 if record.kind == "figure":
                     import json
-                    json_path = Path(record.path).with_suffix(".json")
+                    json_path = record_path.with_suffix(".json")
+                    if not json_path.resolve().is_relative_to(folder_resolved):
+                        return {"refused": f"Artifact '{artifact_id}' path resolves outside artifacts directory."}
                     if not json_path.is_file():
                         return {"refused": f"Figure '{artifact_id}' spec file is missing."}
                     with open(json_path, "r", encoding="utf-8") as f:
                         spec_content = json.load(f)
-                    return {
+                    payload = {
                         "artifact_id": record.artifact_id,
                         "kind": "figure",
                         "title": record.title,
                         "version": record.version,
                         "spec": spec_content,
                     }
+                    active_engine = (engine or self._engine or "").strip().lower()
+                    adapter = get_adapter(active_engine) if active_engine in MIDDLEMAN_ENGINES else None
+                    if adapter is None:
+                        return payload
+                    if not adapter.sees_images(self._engine_config, self._config):
+                        payload["note"] = (
+                            "The model in use can't see images, so the rendered figure isn't attached; "
+                            "only the spec is returned."
+                        )
+                        return payload
+                    png_path = record_path.with_suffix(".png")
+                    if not png_path.resolve().is_relative_to(folder_resolved):
+                        return {"refused": f"Artifact '{artifact_id}' path resolves outside artifacts directory."}
+                    if not png_path.is_file():
+                        payload["note"] = (
+                            "The rendered PNG for this figure is missing; only the spec is returned."
+                        )
+                        return payload
+                    session_tag = session_id or f"gen-{generation}"
+                    try:
+                        return adapter.format_figure_result(
+                            str(png_path),
+                            payload,
+                            engine_config=self._engine_config,
+                            session_tag=session_tag,
+                        )
+                    except OSError:
+                        payload["note"] = (
+                            "The rendered PNG for this figure couldn't be read; only the spec is returned."
+                        )
+                        return payload
                 else:
                     import os
-                    if not os.path.isfile(record.path):
+                    if not os.path.isfile(record_path):
                         return {"refused": f"Document '{artifact_id}' file is missing."}
-                    with open(record.path, "r", encoding="utf-8") as f:
+                    with open(record_path, "r", encoding="utf-8") as f:
                         content = f.read()
                     return {
                         "artifact_id": record.artifact_id,

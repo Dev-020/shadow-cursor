@@ -29,6 +29,8 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 import pytest
 
+pytestmark = pytest.mark.usefixtures("orchestrator_on")
+
 import src.main as main_module
 from src.config import ENGINE_CONFIG, MIDDLEMAN_CONFIG, MiddlemanConfig
 

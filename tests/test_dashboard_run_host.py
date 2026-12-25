@@ -22,7 +22,7 @@ import src.dashboard as dashboard_module
 from src.dashboard import DashboardCanvas
 from src.orchestration import ledger
 
-pytestmark = pytest.mark.medium
+pytestmark = [pytest.mark.medium, pytest.mark.usefixtures("orchestrator_on")]
 
 
 @pytest.fixture(scope="module")

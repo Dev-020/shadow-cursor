@@ -784,6 +784,29 @@ def mm_call(
     if status == 200 and reply.get("ok"):
         res = reply.get("result", {})
         if isinstance(res, dict) and "image_base64" in res:
+            if name == "read_artifact" or res.get("kind") == "figure":
+                meta_and_spec = {
+                    k: v for k, v in res.items()
+                    if k not in ("image_base64", "mime_type")
+                }
+                title = res.get("title") or res.get("artifact_id") or "figure"
+                version = res.get("version")
+                ver_part = f" v{version}" if version is not None else ""
+                caption = f"Rendered figure '{title}'{ver_part}."
+                return {
+                    "content": [
+                        {
+                            "type": "image",
+                            "data": res["image_base64"],
+                            "mimeType": res.get("mime_type", "image/png"),
+                        },
+                        {
+                            "type": "text",
+                            "text": f"{caption}\n{json.dumps(meta_and_spec, ensure_ascii=False)}",
+                        },
+                    ],
+                    "isError": False,
+                }
             return {
                 "content": [
                     {

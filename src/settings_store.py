@@ -42,6 +42,13 @@ class Setting:
 
 SETTINGS: tuple[Setting, ...] = (
     Setting(
+        name="SHADOW_CURSOR_ORCHESTRATOR_ENABLED",
+        kind="flag",
+        label="Orchestrator",
+        group="agents",
+        applies="restart",
+    ),
+    Setting(
         name="SHADOW_CURSOR_ORCHESTRATOR_ENGINE",
         kind="choice",
         choices=("claude", "agy"),

@@ -22,7 +22,7 @@ from src.orchestration import ledger
 from ledger_test_helpers import close_task_for_tests
 from src.orchestration.models import ApprovalStatus, TransitionSource, WorkerState
 
-pytestmark = pytest.mark.medium
+pytestmark = [pytest.mark.medium, pytest.mark.usefixtures("orchestrator_on")]
 
 
 @pytest.fixture(scope="module")

@@ -531,6 +531,8 @@ def test_capsule_resize_drag_through_container_dispatch(qapp, tmp_path, monkeypa
     bar = Bar(qapp, tmp_path, monkeypatch)
     try:
         w = bar.window
+        # Keep the 16 ms leash timer (restarted on mouseRelease) from chasing the real pointer (#177).
+        w.leash_timer.timeout.disconnect(w._on_leash_tick)
         w.show()
         w.move(400, 400)
         w.input_box.setFocus()

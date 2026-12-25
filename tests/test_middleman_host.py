@@ -17,6 +17,8 @@ from dataclasses import replace
 
 import pytest
 
+pytestmark = pytest.mark.usefixtures("orchestrator_on")
+
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from src.config import ENGINE_CONFIG, MiddlemanConfig, OrchestrationConfig
@@ -424,7 +426,7 @@ def test_state_reports_the_engine_model_effort_and_roots(rig):
     rig.start("one")
     assert rig.host.state()["roots"] == [REPO] and rig.host.state()["session"] is True
     agy = Rig(engine="agy")
-    assert agy.host.state()["model"] == "gemini-3.8-flash-high" and agy.host.state()["effort"] is None
+    assert agy.host.state()["model"] == "gemini-helium-medium" and agy.host.state()["effort"] is None
 
 
 # ---- notices -------------------------------------------------------------------------------------
@@ -695,7 +697,7 @@ def test_switch_engine_stops_the_session_and_the_next_prompt_starts_on_the_new_e
     assert first.stopped == 1
     assert rig.listener.of("on_session_ended") == [("switched",)]
     assert rig.listener.of("on_turn_ended")[0][1:] == (None, "Cancelled: the engine was switched.")
-    assert rig.host.state()["engine"] == "agy" and rig.host.state()["model"] == "gemini-3.8-flash-high"
+    assert rig.host.state()["engine"] == "agy" and rig.host.state()["model"] == "gemini-helium-medium"
     rig.start("two")
     assert rig.session.engine == "agy" and rig.listener.of("on_notice") == [(NEW_SESSION_NOTICE,)]
     assert rig.host.switch_engine("claude") == {"engine": "claude"}
@@ -2644,6 +2646,223 @@ def test_figure_spec_refusal_and_timeout_refusal_handled(tmp_path, monkeypatch):
         assert "refused" in res_fail
         assert "drawing: The drawing took too long and was stopped." in res_fail["refused"]
         assert rig.listener.of("on_artifact") == []
+    finally:
+        rig.close()
+
+
+def _fake_draw_png(payload_bytes: bytes = b"\x89PNG\r\n\x1a\nfake-figure"):
+    def _draw(spec, png_path, thumb_path):
+        with open(png_path, "wb") as f:
+            f.write(payload_bytes)
+        with open(thumb_path, "wb") as f:
+            f.write(b"\x89PNG\r\n\x1a\nthumb")
+        return {"ok": True}
+    return _draw
+
+
+@pytest.mark.medium
+@pytest.mark.parametrize("engine", ["claude", "pi"])
+def test_read_artifact_figure_returns_base64_and_spec_for_claude_and_pi(tmp_path, monkeypatch, engine):
+    import base64
+    from src.config import EngineConfig, MiddlemanConfig
+    from src.middleman.artifacts import ArtifactStore
+
+    png_bytes = b"\x89PNG\r\n\x1a\nplot-bytes"
+    monkeypatch.setattr("src.middleman.artifacts.draw_figure", _fake_draw_png(png_bytes))
+    store = ArtifactStore(tmp_path / "artifacts", runs_root=tmp_path)
+    ecfg = EngineConfig(workspace_dir=str(tmp_path / "agy_ws"), pi_vision_models=("gemma4:31b",))
+    mcfg = MiddlemanConfig(engine=engine, pi_model="gemma4:31b")
+    rig = ToolRig(engine=engine, artifacts=lambda: store)
+    rig.host._engine_config = ecfg
+    rig.host._config = mcfg
+    try:
+        rig.start()
+        rig.finish_turn()
+        rig.host.submit("Read my figure")
+        spec = {"x": {"min": 0, "max": 10}, "functions": [{"expr": "x"}]}
+        created = rig.service.call(rig.token, "create_figure", {"title": "Line", "spec": spec})
+        res = rig.service.call(rig.token, "read_artifact", {"artifact_id": created["artifact_id"]})
+        assert res["kind"] == "figure"
+        assert res["title"] == "Line"
+        assert res["version"] == 1
+        assert res["spec"] == spec
+        assert res["mime_type"] == "image/png"
+        assert base64.b64decode(res["image_base64"]) == png_bytes
+        assert "image_path" not in res
+    finally:
+        rig.close()
+
+
+@pytest.mark.medium
+def test_read_artifact_figure_for_agy_copies_once_and_sweep_ignores_it(tmp_path, monkeypatch):
+    from pathlib import Path
+    from src.config import EngineConfig
+    from src.middleman.artifacts import ArtifactStore
+    from src.transcript import sweep_captures
+
+    png_v1 = b"\x89PNG\r\n\x1a\nfig-v1"
+    png_v2 = b"\x89PNG\r\n\x1a\nfig-v2"
+    monkeypatch.setattr("src.middleman.artifacts.draw_figure", _fake_draw_png(png_v1))
+    capture_dir = tmp_path / "agy_ws"
+    capture_dir.mkdir()
+    archive_dir = tmp_path / "archive"
+    # Place an older figure copy from a previous session to verify cleanup.
+    stale_fig = capture_dir / "figure-old-session.png"
+    stale_fig.write_bytes(b"old")
+
+    store = ArtifactStore(tmp_path / "artifacts", runs_root=tmp_path)
+    ecfg = EngineConfig(workspace_dir=str(capture_dir))
+    rig = ToolRig(engine="agy", artifacts=lambda: store)
+    rig.host._engine_config = ecfg
+    try:
+        rig.start()
+        rig.finish_turn()
+        rig.host.submit("Read figure")
+        spec1 = {"x": {"min": 0, "max": 5}, "functions": [{"expr": "x"}]}
+        created = rig.service.call(rig.token, "create_figure", {"title": "AGY Fig", "spec": spec1})
+        res1 = rig.service.call(rig.token, "read_artifact", {"artifact_id": created["artifact_id"]})
+        assert res1["kind"] == "figure"
+        assert res1["spec"] == spec1
+        assert "image_base64" not in res1
+        img_path = Path(res1["image_path"])
+        assert img_path.parent == capture_dir
+        assert img_path.read_bytes() == png_v1
+        assert "view_file" in res1["note"]
+        assert str(img_path) in res1["note"]
+        assert list(capture_dir.glob("figure-*.png")) == [img_path]
+        assert not stale_fig.exists()
+
+        # Second read (new version) replaces the single copy instead of accumulating files.
+        monkeypatch.setattr("src.middleman.artifacts.draw_figure", _fake_draw_png(png_v2))
+        spec2 = {"x": {"min": 0, "max": 10}, "functions": [{"expr": "2*x"}]}
+        rig.service.call(rig.token, "update_figure", {"artifact_id": created["artifact_id"], "spec": spec2})
+        res2 = rig.service.call(rig.token, "read_artifact", {"artifact_id": created["artifact_id"]})
+        assert res2["image_path"] == res1["image_path"]
+        assert img_path.read_bytes() == png_v2
+        assert list(capture_dir.glob("figure-*.png")) == [img_path]
+
+        # Screenshot sweep must not archive or touch figure-*.png.
+        moved = sweep_captures(str(capture_dir), str(archive_dir), keep=0, stale_after_sec=0.0)
+        assert moved == []
+        assert img_path.exists()
+    finally:
+        rig.close()
+
+
+@pytest.mark.medium
+@pytest.mark.parametrize("engine", ["claude", "agy", "pi"])
+def test_read_artifact_document_is_unchanged_for_all_engines(tmp_path, engine):
+    from src.config import EngineConfig
+    from src.middleman.artifacts import ArtifactStore
+
+    store = ArtifactStore(tmp_path / "artifacts", runs_root=tmp_path)
+    rig = ToolRig(engine=engine, artifacts=lambda: store)
+    rig.host._engine_config = EngineConfig(workspace_dir=str(tmp_path / "ws"))
+    try:
+        rig.start()
+        rig.finish_turn()
+        rig.host.submit("Write doc")
+        created = rig.service.call(rig.token, "create_artifact", {"title": "Notes", "content": "# Hello\nBody"})
+        res = rig.service.call(rig.token, "read_artifact", {"artifact_id": created["artifact_id"]})
+        assert res == {
+            "artifact_id": created["artifact_id"],
+            "kind": "document",
+            "title": "Notes",
+            "version": 1,
+            "content": "# Hello\nBody",
+        }
+    finally:
+        rig.close()
+
+
+@pytest.mark.medium
+def test_read_artifact_figure_non_vision_model_gets_spec_and_note(tmp_path, monkeypatch):
+    from src.config import EngineConfig, MiddlemanConfig
+    from src.middleman.artifacts import ArtifactStore
+
+    monkeypatch.setattr("src.middleman.artifacts.draw_figure", _fake_draw_png())
+    store = ArtifactStore(tmp_path / "artifacts", runs_root=tmp_path)
+    rig = ToolRig(engine="pi", artifacts=lambda: store)
+    rig.host._engine_config = EngineConfig(workspace_dir=str(tmp_path / "ws"), pi_vision_models=("other-vision",))
+    rig.host._config = MiddlemanConfig(engine="pi", pi_model="text-only-model")
+    try:
+        rig.start()
+        rig.finish_turn()
+        rig.host.submit("Read fig")
+        spec = {"x": {"min": 0, "max": 1}, "functions": [{"expr": "x"}]}
+        created = rig.service.call(rig.token, "create_figure", {"title": "NoVision", "spec": spec})
+        res = rig.service.call(rig.token, "read_artifact", {"artifact_id": created["artifact_id"]})
+        assert res["kind"] == "figure"
+        assert res["spec"] == spec
+        assert "image_base64" not in res
+        assert "image_path" not in res
+        assert "can't see images" in res["note"]
+    finally:
+        rig.close()
+
+
+@pytest.mark.medium
+def test_read_artifact_figure_missing_png_returns_spec_and_note(tmp_path, monkeypatch):
+    from pathlib import Path
+    from src.config import EngineConfig
+    from src.middleman.artifacts import ArtifactStore
+
+    monkeypatch.setattr("src.middleman.artifacts.draw_figure", _fake_draw_png())
+    store = ArtifactStore(tmp_path / "artifacts", runs_root=tmp_path)
+    rig = ToolRig(engine="claude", artifacts=lambda: store)
+    rig.host._engine_config = EngineConfig(workspace_dir=str(tmp_path / "ws"))
+    try:
+        rig.start()
+        rig.finish_turn()
+        rig.host.submit("Read fig")
+        spec = {"x": {"min": 0, "max": 2}, "functions": [{"expr": "x"}]}
+        created = rig.service.call(rig.token, "create_figure", {"title": "Missing", "spec": spec})
+        rec = store.get(created["artifact_id"])
+        Path(rec.path).unlink()
+        res = rig.service.call(rig.token, "read_artifact", {"artifact_id": created["artifact_id"]})
+        assert res["kind"] == "figure"
+        assert res["spec"] == spec
+        assert "image_base64" not in res
+        assert "image_path" not in res
+        assert "missing" in res["note"].lower()
+    finally:
+        rig.close()
+
+
+@pytest.mark.medium
+def test_read_artifact_refuses_path_outside_artifacts_folder(tmp_path):
+    from types import SimpleNamespace
+
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    outside_png = outside / "secret.png"
+    outside_png.write_bytes(b"\x89PNG\r\n\x1a\nsecret")
+    (outside / "secret.json").write_text("{}", encoding="utf-8")
+
+    artifacts_dir = tmp_path / "artifacts"
+    artifacts_dir.mkdir()
+
+    class _FakeStore:
+        folder = artifacts_dir
+
+        def get(self, artifact_id, version=None):
+            return SimpleNamespace(
+                artifact_id=artifact_id,
+                kind="figure",
+                title="Escape",
+                version=1,
+                path=str(outside_png),
+            )
+
+    rig = ToolRig(engine="claude", artifacts=lambda: _FakeStore())
+    try:
+        rig.start()
+        rig.finish_turn()
+        rig.host.submit("Read escape")
+        res = rig.service.call(rig.token, "read_artifact", {"artifact_id": "esc-1"})
+        assert "refused" in res
+        assert "outside artifacts directory" in res["refused"]
+        assert "image_base64" not in res
     finally:
         rig.close()
 

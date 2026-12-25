@@ -66,6 +66,7 @@ from src.config import (
     ENGINE_CONFIG,
     HISTORY_CONFIG,
     MIDDLEMAN_CONFIG,
+    ORCHESTRATION_CONFIG,
     EngineConfig,
     HistoryConfig,
     MiddlemanConfig,
@@ -142,6 +143,7 @@ def _build_collaborators(
     history: HistoryConfig,
     engine_config: EngineConfig,
     run_host: Any,
+    orchestrator_enabled: bool,
     command_queue: Optional[Any],
     show_card: Optional[Callable[[str], None]],
     stream_interval_ms: int,
@@ -186,6 +188,7 @@ def _build_collaborators(
         thread=thread,
         store=store,
         run_host=run_host,
+        orchestrator_enabled=orchestrator_enabled,
         artifacts_getter=artifacts_getter,
         send_fn=send_fn,
         session_getter=lambda: finisher.session,
@@ -306,6 +309,7 @@ class MiddlemanTurns(QObject):
         command_queue: Optional[Any] = None,
         show_card: Optional[Callable[[str], None]] = None,
         run_host: Optional[Any] = None,
+        orchestrator_enabled: Optional[bool] = None,
         artifacts: Optional[Any] = None,
         config: MiddlemanConfig = MIDDLEMAN_CONFIG,
         history_config: Optional[HistoryConfig] = None,
@@ -323,7 +327,10 @@ class MiddlemanTurns(QObject):
         self._engine_pool = engine_pool
         self._command_queue = command_queue
         self._show_card = show_card
-        self._run_host = run_host
+        self._orchestrator_enabled = (
+            ORCHESTRATION_CONFIG.enabled if orchestrator_enabled is None else bool(orchestrator_enabled)
+        )
+        self._run_host = run_host if self._orchestrator_enabled else None
         self._artifacts = artifacts
         self._config = config
         if history_config is None:
@@ -345,7 +352,8 @@ class MiddlemanTurns(QObject):
 
         colls = _build_collaborators(
             parent=self, thread=thread, store=store, config=config, history=self._history,
-            engine_config=self._engine_config, run_host=run_host, command_queue=command_queue,
+            engine_config=self._engine_config, run_host=self._run_host,
+            orchestrator_enabled=self._orchestrator_enabled, command_queue=command_queue,
             show_card=show_card, stream_interval_ms=stream_interval_ms, host_factory=host_factory,
             listener=_Listener(self), join_timeout_sec=join_timeout_sec, started_ms=self._started_ms,
             send_fn=self._send, guard_fn=self._guard, snapshot_fn=self._snapshot,

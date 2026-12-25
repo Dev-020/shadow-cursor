@@ -34,7 +34,7 @@ from PyQt6.QtWidgets import (
     QFrame,
 )
 
-from src.config import DASHBOARD_CONFIG, NOCTURNE_PALETTE
+from src.config import DASHBOARD_CONFIG, NOCTURNE_PALETTE, ORCHESTRATION_CONFIG
 from src.win32_window import get_virtual_screen_geometry, exclude_from_screen_capture
 from src.base_widget import BaseDashboardWidget, SampleMetricWidget
 from src.task_widget import InspectorWidget, TaskWorkflowWidget, StepNodeState
@@ -406,15 +406,20 @@ class DashboardCanvas(QWidget):
         artifacts: Optional[Any] = None,
         target_state: Optional[Any] = None,
         settings_editor: Optional[Any] = None,
+        orchestrator_enabled: Optional[bool] = None,
     ):
         super().__init__(parent)
         self.demo = demo
+        self.orchestrator_enabled = (
+            ORCHESTRATION_CONFIG.enabled if orchestrator_enabled is None else bool(orchestrator_enabled)
+        )
+        self._orch_off = (not demo) and (not self.orchestrator_enabled)
         self._runs_root = runs_root
         self.target_state = None if demo else target_state
         self.settings_editor = None if demo else settings_editor
-        # The orchestration RunHost (#038 O6, decision 16); never used in demo mode. None: the
-        # launcher opens a bare ledger run, as before.
-        self.run_host = None if demo else run_host
+        # The orchestration RunHost (#038 O6, decision 16); never used in demo mode or when the
+        # orchestrator is off (#169). None: when on, the launcher opens a bare ledger run, as before.
+        self.run_host = None if (demo or self._orch_off) else run_host
         self.conversation_store = None if demo else conversation_store
         # #038 O7 (decision 2): the app's RunWatcher, or None (demo, tests, no host): the
         # dashboard then follows no live run by itself, as before.
@@ -452,6 +457,13 @@ class DashboardCanvas(QWidget):
             self.topbar.set_task("Diagnose the failed renderer build")
             self.topbar.set_step("step 3 of 5")
             self.topbar.set_stats("orchestrator · agy · 02:41 elapsed · 48.6k tokens")
+        elif self._orch_off:
+            self.topbar.set_task("")
+            self.topbar.task_label.hide()
+            self.topbar.step_badge.hide()
+            self.topbar.stats_label.hide()
+            self.topbar.run_controls.hide()
+            self.topbar.widget_tray.idle_toggle_btn.hide()
 
         # Operational Dashboard Widgets (Turn 6a/6b), fed by the ledger projection in non-demo
         # mode (#038 Phase 2) rather than by _populate_sample_*.
@@ -460,6 +472,7 @@ class DashboardCanvas(QWidget):
             demo=demo,
             conversation_store=self.conversation_store,
             runs_root=runs_root,
+            orchestrator_enabled=self.orchestrator_enabled,
         )
         self.tasks_widget = self.inspector_widget  # Backwards compatibility alias
         self.chat_widget = ChatWidget(self, demo=demo)
@@ -475,6 +488,7 @@ class DashboardCanvas(QWidget):
             self,
             target_state=self.target_state,
             settings_editor=self.settings_editor,
+            orchestrator_enabled=self.orchestrator_enabled,
         )
 
         self.add_widget(self.inspector_widget)
@@ -485,14 +499,20 @@ class DashboardCanvas(QWidget):
 
         # Register with the TopBar widget shelf
         self.topbar.widget_tray.register_widget(self.inspector_widget)
-        self.topbar.widget_tray.register_widget(self.chat_widget)
-        self.topbar.widget_tray.register_widget(self.status_widget)
+        if not self._orch_off:
+            self.topbar.widget_tray.register_widget(self.chat_widget)
+            self.topbar.widget_tray.register_widget(self.status_widget)
         self.topbar.widget_tray.register_widget(self.artifacts_widget)
         self.topbar.widget_tray.register_widget(self.settings_widget)
 
-        # Status starts hidden in shelf to keep clean 2-column workspace by default
+        # Status starts hidden in shelf to keep clean 2-column workspace by default.
+        # When the orchestrator is off (#169), Artifacts takes Chat's column and starts shown.
         self.status_widget.hide()
-        self.artifacts_widget.hide()
+        if self._orch_off:
+            self.chat_widget.hide()
+            self.artifacts_widget.show()
+        else:
+            self.artifacts_widget.hide()
         self.settings_widget.hide()
 
         # Position widgets into default layout
@@ -523,7 +543,7 @@ class DashboardCanvas(QWidget):
         if not demo:
             self.set_idle_state(True)
             self.inspector_widget.work_log_view.load_daily_transcripts()
-        if run_watcher is not None:
+        if run_watcher is not None and not self._orch_off:
             self.set_run_watcher(run_watcher)
 
     def paintEvent(self, event):
@@ -598,16 +618,20 @@ class DashboardCanvas(QWidget):
         self.inspector_widget.show()
         self.inspector_widget.raise_()
 
-        # Right: Chat
+        # Right: Chat (or Artifacts when the orchestrator is off, #169)
         chat_x = 30 + tasks_w + 20
         chat_w = max(450, min(950, vw - chat_x - 30))
         self.chat_widget.setGeometry(chat_x, top_y, chat_w, card_h)
-        self.chat_widget.show()
-        self.chat_widget.raise_()
-
-        # Artifacts widget
-        artifacts_w = 560
-        self.artifacts_widget.setGeometry(vw - artifacts_w - 30, top_y, artifacts_w, card_h)
+        if self._orch_off:
+            self.chat_widget.hide()
+            self.artifacts_widget.setGeometry(chat_x, top_y, chat_w, card_h)
+            self.artifacts_widget.show()
+            self.artifacts_widget.raise_()
+        else:
+            self.chat_widget.show()
+            self.chat_widget.raise_()
+            artifacts_w = 560
+            self.artifacts_widget.setGeometry(vw - artifacts_w - 30, top_y, artifacts_w, card_h)
 
         # Settings widget
         settings_w = 560
@@ -618,7 +642,7 @@ class DashboardCanvas(QWidget):
 
         # Elevate active widgets
         self.elevate_widget(self.inspector_widget)
-        self.elevate_widget(self.chat_widget)
+        self.elevate_widget(self.artifacts_widget if self._orch_off else self.chat_widget)
 
     def show_dashboard(self):
         """Summons the dashboard stage, remembering foreground window focus. #038 O7 (decision
@@ -629,8 +653,9 @@ class DashboardCanvas(QWidget):
         except Exception:
             self.previous_hwnd = None
 
-        self._follow_live_run_on_open()
-        self._fetch_kept_work_all()  # issue 20: kept work of every run, on each open
+        if not self._orch_off:
+            self._follow_live_run_on_open()
+            self._fetch_kept_work_all()  # issue 20: kept work of every run, on each open
 
         vx, vy, vw, vh = get_virtual_screen_geometry()
         self.setGeometry(vx, vy, vw, vh)
@@ -659,6 +684,16 @@ class DashboardCanvas(QWidget):
     def set_idle_state(self, is_idle: bool):
         """Switches dashboard between active supervision and empty idle mode (Turn 1h)."""
         self.is_idle = is_idle
+        if self._orch_off:
+            self.topbar.set_task("")
+            self.topbar.task_label.hide()
+            self.topbar.step_badge.hide()
+            self.topbar.stats_label.hide()
+            self.topbar.run_controls.hide()
+            self.topbar.widget_tray.idle_toggle_btn.hide()
+            self.chat_widget.hide()
+            self.inspector_widget.set_empty_state(False)
+            return
         if is_idle:
             if self.demo:
                 self.topbar.set_task("idle — no orchestration")
@@ -698,8 +733,8 @@ class DashboardCanvas(QWidget):
     # -- following the live run (#038 O7, decisions 2-7) ----------------------------------------
 
     def set_run_watcher(self, watcher: Optional[Any]):
-        """Subscribes to the app's RunWatcher (never in demo)."""
-        if self.demo or watcher is None:
+        """Subscribes to the app's RunWatcher (never in demo or while the orchestrator is off)."""
+        if self.demo or self._orch_off or watcher is None:
             return
         self.run_watcher = watcher
         watcher.live_run_changed.connect(self._on_live_run_changed)
@@ -717,7 +752,7 @@ class DashboardCanvas(QWidget):
         return watcher.current_run_id
 
     def _follow_live_run_on_open(self):
-        if self.demo or self.run_watcher is None:
+        if self.demo or self._orch_off or self.run_watcher is None:
             return
         run_id = self._live_run_id()
         if run_id is None:
@@ -739,7 +774,7 @@ class DashboardCanvas(QWidget):
         the screen to the older one; an ended run keeps its ended state until a newer run appears
         or the user acts (opening the dashboard, Active mode). Before any switch the projection
         polls once, so a pending `run_ended` is delivered first."""
-        if self.demo or run_id is None or not self.isVisible():
+        if self.demo or self._orch_off or run_id is None or not self.isVisible():
             return
         state = self.orchestration_state
         attached = state.run_id
@@ -764,6 +799,8 @@ class DashboardCanvas(QWidget):
         )
 
     def _attach_run(self, run_id: str):
+        if self._orch_off:
+            return
         self._clear_end_state()
         self.chat_widget.set_run_context(run_id, self._runs_root)
         self.orchestration_state.attach(run_id)
@@ -785,7 +822,7 @@ class DashboardCanvas(QWidget):
         are marked read as they arrive -- off the Qt thread, at most once per tick (the tick posts
         its notices together; one mark runs after them) -- so the pill's unread count never
         counts notices the user already saw here."""
-        if self.demo or not self.isVisible() or self.is_idle:
+        if self.demo or self._orch_off or not self.isVisible() or self.is_idle:
             return
         run_id = self.orchestration_state.run_id
         if run_id is None or getattr(notification, "run_id", None) != run_id:
@@ -804,7 +841,7 @@ class DashboardCanvas(QWidget):
     def _mark_read(self, run_id: str):
         """Decision 7: the run the dashboard shows has its notifications marked read, off the Qt
         thread."""
-        if self.demo:
+        if self.demo or self._orch_off:
             return
         runs_root = self._runs_root
 
@@ -824,6 +861,9 @@ class DashboardCanvas(QWidget):
         )
 
     def _update_run_controls(self):
+        if self._orch_off:
+            self.topbar.set_run_controls(False)
+            return
         run = self.orchestration_state.run
         active = (
             not self.demo and self.run_host is not None and not self.is_idle and self._attached_run_is_active()
@@ -1048,6 +1088,8 @@ class DashboardCanvas(QWidget):
 
     def launch_run(self, prompt: str):
         """Launches a new orchestration run directly from the idle launcher (Turn 1h)."""
+        if self._orch_off:
+            return
         if self.demo:
             self.set_idle_state(False)
             self.topbar.set_task(prompt)
@@ -1097,6 +1139,8 @@ class DashboardCanvas(QWidget):
         """Attaches the projection to the run RunHost.start_run returned (also when its
         orchestrator failed to start: the run exists, and the user has an urgent notify), or
         shows the refusal in the Chat panel."""
+        if self._orch_off:
+            return
         run_id = result.get("run_id")
         if not run_id:
             self.chat_widget.show_notice(f"The run wasn't started: {result.get('refused', 'no reason given')}")

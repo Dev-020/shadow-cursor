@@ -49,6 +49,7 @@ from src.settings_store import (
 )
 
 EXPECTED_SETTINGS: list[tuple[str, str, str, str, tuple[str, ...], float | None, float | None]] = [
+    ("SHADOW_CURSOR_ORCHESTRATOR_ENABLED", "flag", "agents", "restart", (), None, None),
     ("SHADOW_CURSOR_ORCHESTRATOR_ENGINE", "choice", "agents", "restart", ("claude", "agy"), None, None),
     ("SHADOW_CURSOR_ORCHESTRATOR_CLAUDE_MODEL", "text", "agents", "next_session", (), None, None),
     ("SHADOW_CURSOR_ORCHESTRATOR_CLAUDE_EFFORT", "text", "agents", "next_session", (), None, None),
@@ -85,8 +86,8 @@ EXPECTED_SETTINGS: list[tuple[str, str, str, str, tuple[str, ...], float | None,
 
 
 def test_registry_matches_decision_4_table_exactly():
-    """SETTINGS contains exactly the 32 settings from Decision 4 with correct metadata."""
-    assert len(SETTINGS) == 32
+    """SETTINGS contains exactly the 33 settings with correct metadata."""
+    assert len(SETTINGS) == 33
     actual_names = [s.name for s in SETTINGS]
     expected_names = [item[0] for item in EXPECTED_SETTINGS]
     assert actual_names == expected_names
@@ -639,7 +640,7 @@ def test_remember_startup_and_startup_state():
 # --- Precedence D1 tests (1 test per level) ---
 
 SETTING_NAME = "SHADOW_CURSOR_WORKER_AGY_MODEL"
-DEFAULT_VAL = "gemini-3.8-flash-medium"
+DEFAULT_VAL = "gemini-helium-medium"
 
 
 @pytest.mark.medium
@@ -1273,7 +1274,7 @@ def test_new_settings_load_and_refuse_out_of_range(tmp_path):
         ("SHADOW_CURSOR_MIDDLEMAN_IDLE_STOP_SEC", 1800.0, 50.0),
         ("SHADOW_CURSOR_FRONTLINE_CLAUDE_MODEL", "claude-sonnet-5-5", ""),
         ("SHADOW_CURSOR_FRONTLINE_CLAUDE_EFFORT", "medium", "bad\x00effort"),
-        ("SHADOW_CURSOR_FRONTLINE_AGY_MODEL", "gemini-3.8-flash-medium", "   "),
+        ("SHADOW_CURSOR_FRONTLINE_AGY_MODEL", "gemini-helium-medium", "   "),
         ("SHADOW_CURSOR_HUD_ROLL_UP_AFTER_SEC", 4.0, 0.5),
         ("SHADOW_CURSOR_HUD_FADE_AFTER_SEC", 2.0, 0.2),
         ("SHADOW_CURSOR_HUD_WAKE_HOVER_SEC", 0.5, 0.05),

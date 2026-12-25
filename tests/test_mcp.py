@@ -158,6 +158,7 @@ def _mm_env(engine="agy"):
     return {"token": "tok-mm", "role": "middleman", "bridge_url": "http://h:9/", "engine": engine}
 
 
+@pytest.mark.usefixtures("orchestrator_on")
 def test_the_listing_in_middleman_mode_is_the_catalogue_for_the_engine():
     agy = mcp_server.list_tools(_mm_env("agy"))
     assert [t["name"] for t in agy] == [
@@ -298,6 +299,7 @@ def _serve(tmp_path, env_extra, lines):
 
 
 @pytest.mark.medium
+@pytest.mark.usefixtures("orchestrator_on")
 def test_the_script_in_middleman_mode_lists_its_tools_over_stdio(tmp_path):
     replies, err = _serve(tmp_path, {"SC_AGENT_TOKEN": "tok-script", "SC_AGENT_ROLE": "middleman",
                                      "SC_BRIDGE_URL": "http://127.0.0.1:1", "SC_AGENT_ENGINE": "agy"},
@@ -658,3 +660,64 @@ def test_bridge_request_401_message_says_authentication_failed_without_token(mon
     captured = capsys.readouterr()
     assert secret not in captured.out
     assert secret not in captured.err
+
+
+def test_mm_call_read_artifact_figure_returns_image_and_spec_text_with_figure_caption():
+    spec = {"x": {"min": 0, "max": 5}, "functions": [{"expr": "sin(x)"}]}
+    payload = {
+        "artifact_id": "fig-123",
+        "kind": "figure",
+        "title": "Sine Plot",
+        "version": 2,
+        "spec": spec,
+        "image_base64": "ZmFrZS1wbmc=",
+        "mime_type": "image/png",
+    }
+    http = _FakeHttp((200, {"ok": True, "result": payload}))
+    result = mcp_server.mm_call("read_artifact", {"artifact_id": "fig-123"}, token="t", bridge_url="http://h", post=http)
+    assert result["isError"] is False
+    content = result["content"]
+    assert len(content) == 2
+    assert content[0] == {"type": "image", "data": "ZmFrZS1wbmc=", "mimeType": "image/png"}
+    text = content[1]["text"]
+    assert text.startswith("Rendered figure 'Sine Plot' v2.\n")
+    assert "Screenshot" not in text
+    meta = json.loads(text.split("\n", 1)[1])
+    assert meta == {
+        "artifact_id": "fig-123",
+        "kind": "figure",
+        "title": "Sine Plot",
+        "version": 2,
+        "spec": spec,
+    }
+
+
+def test_mm_call_look_keeps_screenshot_caption():
+    http = _FakeHttp((200, {"ok": True, "result": {
+        "image_base64": "anBlZw==",
+        "mime_type": "image/jpeg",
+        "width": 1280,
+        "height": 720,
+    }}))
+    result = mcp_server.mm_call("look", {}, token="t", bridge_url="http://h", post=http)
+    assert result["isError"] is False
+    assert result["content"][0] == {"type": "image", "data": "anBlZw==", "mimeType": "image/jpeg"}
+    assert "Screenshot of the monitor under the mouse, 1280×720 pixels." in result["content"][1]["text"]
+
+
+def test_mm_call_read_artifact_agy_figure_keeps_image_path_and_spec():
+    payload = {
+        "artifact_id": "fig-456",
+        "kind": "figure",
+        "title": "AGY Plot",
+        "version": 1,
+        "spec": {"x": {"min": 0, "max": 1}},
+        "image_path": "C:\\tmp\\agy\\figure-s1.png",
+        "note": "Rendered figure saved. Open it with view_file: C:\\tmp\\agy\\figure-s1.png",
+    }
+    http = _FakeHttp((200, {"ok": True, "result": payload}))
+    result = mcp_server.mm_call("read_artifact", {"artifact_id": "fig-456"}, token="t", bridge_url="http://h", post=http)
+    assert result["isError"] is False
+    assert len(result["content"]) == 1
+    assert result["content"][0]["type"] == "text"
+    assert json.loads(result["content"][0]["text"]) == payload

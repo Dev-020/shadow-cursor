@@ -90,7 +90,7 @@ def test_config_defaults():
     assert config.engine == "claude"
     assert config.claude_model == "claude-opus-5-5"
     assert config.claude_effort == "high"
-    assert config.agy_model == "gemini-3.8-flash-high"
+    assert config.agy_model == "gemini-helium-medium"
     assert config.context_limit_tokens == 120_000
     assert config.summary_trigger_fraction == 0.65
     assert config.idle_stop_sec == 1800.0
@@ -135,7 +135,7 @@ def test_blank_variables_keep_the_defaults(monkeypatch):
         monkeypatch.setenv(name, "   ")
     config = MiddlemanConfig()
     assert (config.enabled, config.engine, config.claude_model, config.claude_effort, config.agy_model,
-            config.read_roots) == (True, "claude", "claude-opus-5-5", "high", "gemini-3.8-flash-high", ())
+            config.read_roots) == (True, "claude", "claude-opus-5-5", "high", "gemini-helium-medium", ())
 
 
 def test_read_roots_variable_splits_on_semicolons_and_drops_blanks(monkeypatch):

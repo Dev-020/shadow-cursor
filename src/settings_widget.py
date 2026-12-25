@@ -33,6 +33,7 @@ from PyQt6.QtWidgets import (
 )
 
 from src.base_widget import BaseDashboardWidget
+from src.config import ORCHESTRATION_CONFIG
 from src.settings_editor import Row, SettingsEditor
 from src.orchestration.target import (
     FolderRow,
@@ -299,12 +300,16 @@ class TargetTrustPage(QWidget):
         runner: Optional[Any] = None,
         open_file: Optional[Callable[[str], Any]] = None,
         browse: Optional[Callable[[], str]] = None,
+        orchestrator_enabled: Optional[bool] = None,
     ) -> None:
         super().__init__(parent)
         self.target_state = target_state
         self.runner = runner
         self.open_file_fn = open_file or (lambda p: QDesktopServices.openUrl(QUrl.fromLocalFile(p)))
         self.browse_fn = browse or (lambda: QFileDialog.getExistingDirectory(self, "Choose a folder"))
+        self.orchestrator_enabled = (
+            ORCHESTRATION_CONFIG.enabled if orchestrator_enabled is None else bool(orchestrator_enabled)
+        )
 
         self._pending_action: Optional[tuple[str, str]] = None  # (action_type, path)
         self._action_in_flight = False
@@ -741,7 +746,11 @@ class TargetTrustPage(QWidget):
             self.target_path_lbl.setToolTip(curr_path)
             self.target_source_lbl.setText(SOURCE_WORDS.get(source, source))
             self.target_source_lbl.show()
-            if trusted:
+            if not self.orchestrator_enabled:
+                self.target_state_lbl.setText("")
+                self.target_state_lbl.hide()
+                self.trust_btn.hide()
+            elif trusted:
                 self.target_state_lbl.setText("Trusted")
                 self.trust_btn.hide()
             else:
@@ -750,7 +759,8 @@ class TargetTrustPage(QWidget):
                     self.trust_btn.show()
                 else:
                     self.trust_btn.hide()
-            self.target_state_lbl.show()
+            if self.orchestrator_enabled:
+                self.target_state_lbl.show()
         else:
             self.target_path_lbl.setText("No target")
             self.target_path_lbl.setToolTip("")
@@ -767,6 +777,11 @@ class TargetTrustPage(QWidget):
         else:
             self.locked_lbl.setText("")
             self.locked_lbl.hide()
+
+        if not self.orchestrator_enabled:
+            self.browse_btn.setVisible(not locked)
+        else:
+            self.browse_btn.show()
 
         # Render folder rows
         rows = folder_rows(snapshot)
@@ -810,6 +825,9 @@ class TargetTrustPage(QWidget):
             state_lbl = QLabel(state_text, w)
             state_color = COLOR_ACCENT_BASE if row.trusted else COLOR_TEXT_TERTIARY
             state_lbl.setStyleSheet(f"color: {state_color}; font-size: {FONT_SIZE_XS}px;")
+            if not self.orchestrator_enabled:
+                state_lbl.setText("")
+                state_lbl.hide()
             w.state_lbl = state_lbl
             row_layout.addWidget(state_lbl)
 
@@ -836,19 +854,24 @@ class TargetTrustPage(QWidget):
                 row_layout.addWidget(btn)
                 return btn
 
-            # Trust… / Review… button
-            if not row.trusted:
-                w.trust_btn = _make_row_btn("Trust…", lambda p=row.path: self.show_review(p))
-                w.review_btn = None
-            else:
-                w.review_btn = _make_row_btn("Review…", lambda p=row.path: self.show_review(p))
+            # Trust… / Review… / Revoke buttons (hidden while the orchestrator is off, #169)
+            if not self.orchestrator_enabled:
                 w.trust_btn = None
-
-            # Revoke button (only for trusted)
-            if row.trusted:
-                w.revoke_btn = _make_row_btn("Revoke", lambda p=row.path: self._on_revoke_clicked(p))
-            else:
+                w.review_btn = None
                 w.revoke_btn = None
+            else:
+                if not row.trusted:
+                    w.trust_btn = _make_row_btn("Trust…", lambda p=row.path: self.show_review(p))
+                    w.review_btn = None
+                else:
+                    w.review_btn = _make_row_btn("Review…", lambda p=row.path: self.show_review(p))
+                    w.trust_btn = None
+
+                # Revoke button (only for trusted)
+                if row.trusted:
+                    w.revoke_btn = _make_row_btn("Revoke", lambda p=row.path: self._on_revoke_clicked(p))
+                else:
+                    w.revoke_btn = None
 
             self.folder_rows_layout.insertWidget(insert_idx, w)
             insert_idx += 1
@@ -861,6 +884,8 @@ class TargetTrustPage(QWidget):
 
     def show_review(self, path: str) -> None:
         """Switch view to review view for given path and start check_for_trust."""
+        if not self.orchestrator_enabled:
+            return
         self.current_report = None
         self.confirm_btn = self.review_confirm_btn
         self.review_path_lbl.setText(path)
@@ -889,7 +914,8 @@ class TargetTrustPage(QWidget):
         p = str(chosen).strip()
         snap = self.target_state.snapshot() if self.target_state else {}
         if snap.get("locked"):
-            self.show_review(p)
+            if self.orchestrator_enabled:
+                self.show_review(p)
         else:
             self._on_switch_clicked(p)
 
@@ -1133,10 +1159,14 @@ class SettingsPage(QWidget):
         page_title: str,
         editor: Optional[SettingsEditor] = None,
         parent: Optional[QWidget] = None,
+        orchestrator_enabled: Optional[bool] = None,
     ) -> None:
         super().__init__(parent)
         self.page_title = page_title
         self.editor = editor
+        self.orchestrator_enabled = (
+            ORCHESTRATION_CONFIG.enabled if orchestrator_enabled is None else bool(orchestrator_enabled)
+        )
 
         self.row_widgets: list[QWidget] = []
         self.rows_by_name: dict[str, QWidget] = {}
@@ -1184,6 +1214,15 @@ class SettingsPage(QWidget):
         try:
             sections = self.editor.rows(self.page_title)
             for section_title, section_rows in sections:
+                # While the orchestrator is off (#169), Agents hides Workers and every
+                # Orchestrator row except the switch itself.
+                if self.page_title == "Agents" and not self.orchestrator_enabled:
+                    if section_title == "Workers":
+                        continue
+                    if section_title == "Orchestrator":
+                        section_rows = [r for r in section_rows if r.name == "SHADOW_CURSOR_ORCHESTRATOR_ENABLED"]
+                        if not section_rows:
+                            continue
                 header_lbl = QLabel(section_title, content_widget)
                 header_lbl.setTextFormat(Qt.TextFormat.PlainText)
                 header_lbl.setFrameShape(QFrame.Shape.NoFrame)
@@ -1461,6 +1500,7 @@ class SettingsWidget(BaseDashboardWidget):
         open_file: Optional[Callable[[str], Any]] = None,
         browse: Optional[Callable[[], str]] = None,
         settings_editor: Optional[SettingsEditor] = None,
+        orchestrator_enabled: Optional[bool] = None,
     ) -> None:
         super().__init__(parent, widget_id="settings", display_name="Settings")
         self.set_title("Settings", "⚙")
@@ -1469,6 +1509,9 @@ class SettingsWidget(BaseDashboardWidget):
         self.open_file_fn = open_file
         self.browse_fn = browse
         self.settings_editor = settings_editor
+        self.orchestrator_enabled = (
+            ORCHESTRATION_CONFIG.enabled if orchestrator_enabled is None else bool(orchestrator_enabled)
+        )
 
         self._init_pages()
 
@@ -1491,6 +1534,7 @@ class SettingsWidget(BaseDashboardWidget):
                     runner=self.runner,
                     open_file=self.open_file_fn,
                     browse=self.browse_fn,
+                    orchestrator_enabled=self.orchestrator_enabled,
                 ),
             ),
             (
@@ -1499,6 +1543,7 @@ class SettingsWidget(BaseDashboardWidget):
                     page_title="Agents",
                     editor=self.settings_editor,
                     parent=self,
+                    orchestrator_enabled=self.orchestrator_enabled,
                 ),
             ),
             (

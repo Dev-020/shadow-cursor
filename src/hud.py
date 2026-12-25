@@ -2523,9 +2523,13 @@ def engine_label(
             raw = str(raw or "")
             parts = raw.split("-")
             if len(parts) >= 3 and parts[0] == "gemini":
-                tier = parts[2].capitalize()
+                if len(parts) == 3 and parts[-1].lower() in ("low", "medium", "high"):
+                    tier = parts[1].capitalize()
+                    eff_part = parts[2].lower()
+                else:
+                    tier = parts[2].capitalize()
+                    eff_part = parts[-1].lower() if len(parts) >= 4 else None
                 name = f"AGY {tier}"
-                eff_part = parts[-1].lower() if len(parts) >= 4 else None
                 eff_str = (
                     eff_part.capitalize()
                     if eff_part in ("low", "medium", "high")

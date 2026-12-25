@@ -2835,6 +2835,7 @@ class FakeRunHost:
 
 
 @pytest.mark.medium
+@pytest.mark.usefixtures("orchestrator_on")
 def test_elevation_proposal_creates_card_and_stages_files(make, tmp_path):
     shot = tmp_path / "shot.jpg"
     shot.write_bytes(b"image_bytes")
@@ -2880,6 +2881,7 @@ def test_elevation_proposal_creates_card_and_stages_files(make, tmp_path):
 
 
 @pytest.mark.medium
+@pytest.mark.usefixtures("orchestrator_on")
 def test_conversation_file_budget_and_filters_to_this_session(make, tmp_path):
     elev_dir = tmp_path / "elevations"
     # Small budget to test truncation / dropping older exchanges
@@ -2927,6 +2929,7 @@ def test_conversation_file_budget_and_filters_to_this_session(make, tmp_path):
 
 
 @pytest.mark.medium
+@pytest.mark.usefixtures("orchestrator_on")
 def test_approve_elevation_calls_run_host_off_qt_thread_and_cleans_up(make, tmp_path):
     elev_dir = tmp_path / "elevations"
     run_host = FakeRunHost(result={"started": True, "run_id": "run-42"})
@@ -2960,6 +2963,7 @@ def test_approve_elevation_calls_run_host_off_qt_thread_and_cleans_up(make, tmp_
 
 
 @pytest.mark.medium
+@pytest.mark.usefixtures("orchestrator_on")
 def test_approve_elevation_with_refused_handoff(make, tmp_path):
     elev_dir = tmp_path / "elevations"
     run_host = FakeRunHost(result={"refused": "worktree dirty"})
@@ -2979,6 +2983,7 @@ def test_approve_elevation_with_refused_handoff(make, tmp_path):
 
 
 @pytest.mark.medium
+@pytest.mark.usefixtures("orchestrator_on")
 def test_refused_handoff_records_approved_decision_and_tells_the_next_turn(make, tmp_path):
     run_host = FakeRunHost(result={"refused": "can't start a run in C:/tools/test: not a repository"})
     config = MiddlemanConfig(enabled=True, elevations_dir=str(tmp_path / "elevations"))
@@ -3016,6 +3021,7 @@ def test_refused_handoff_records_approved_decision_and_tells_the_next_turn(make,
 
 
 @pytest.mark.medium
+@pytest.mark.usefixtures("orchestrator_on")
 def test_decline_elevation_cleans_folder_and_records_decision(make, tmp_path):
     elev_dir = tmp_path / "elevations"
     run_host = FakeRunHost()
@@ -3039,6 +3045,7 @@ def test_decline_elevation_cleans_folder_and_records_decision(make, tmp_path):
 
 
 @pytest.mark.medium
+@pytest.mark.usefixtures("orchestrator_on")
 def test_decisions_prefixed_to_next_prompt_in_order_and_once(make, tmp_path):
     run_host = FakeRunHost(result={"started": True, "run_id": "r-1"})
     config = MiddlemanConfig(enabled=True, elevations_dir=str(tmp_path / "elevations"))
@@ -3094,6 +3101,7 @@ def test_decisions_prefixed_to_next_prompt_in_order_and_once(make, tmp_path):
 
 
 @pytest.mark.medium
+@pytest.mark.usefixtures("orchestrator_on")
 def test_decision_after_exchange_ended_lands_under_exchange_id(make, tmp_path):
     run_host = FakeRunHost(result={"started": True, "run_id": "r-restart"})
     config = MiddlemanConfig(enabled=True, elevations_dir=str(tmp_path / "elevations"))
@@ -3126,6 +3134,7 @@ def test_decision_after_exchange_ended_lands_under_exchange_id(make, tmp_path):
 
 
 @pytest.mark.medium
+@pytest.mark.usefixtures("orchestrator_on")
 def test_shutdown_cleans_pending_and_leaves_approving_and_startup_cleans_leftovers(make, tmp_path):
     elev_dir = tmp_path / "elevations"
     run_host = FakeRunHost()
@@ -3177,6 +3186,7 @@ def _propose_elevation(rig, prompt, goal, notes, target, artifacts=None):
     return ex, part, part.data["elevation"]["id"]
 
 
+@pytest.mark.usefixtures("orchestrator_on")
 @pytest.mark.parametrize(
     "paragraph_name",
     [
@@ -3274,6 +3284,7 @@ def test_figure_created_becomes_figure_artifact_part_and_persists_in_store(make)
 
 
 @pytest.mark.medium
+@pytest.mark.usefixtures("orchestrator_on")
 def test_elevation_proposal_with_artifacts_stages_copies_and_formats_sends(make, tmp_path):
     elev_dir = tmp_path / "elevations"
     art_file = tmp_path / "original_v1.md"
@@ -3313,6 +3324,7 @@ def test_elevation_proposal_with_artifacts_stages_copies_and_formats_sends(make,
 
 
 @pytest.mark.medium
+@pytest.mark.usefixtures("orchestrator_on")
 def test_approve_elevation_with_artifacts_passes_attachments_and_formats_prompt(make, tmp_path):
     elev_dir = tmp_path / "elevations"
     art_file = tmp_path / "original_v1.md"
@@ -3456,6 +3468,7 @@ def test_open_artifact_for_figure_opens_png_directly_without_preview(make, tmp_p
 
 
 @pytest.mark.medium
+@pytest.mark.usefixtures("orchestrator_on")
 def test_elevation_stages_figure_png_and_counts_in_sends(make, tmp_path):
     """An elevation naming a figure stages its PNG as <slug>-v<N>.png and counts figure in sends (#063 MM12)."""
     from src.middleman.artifacts import ArtifactStore

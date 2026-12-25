@@ -227,6 +227,7 @@ def test_engine_done_pins_hud_context_none_and_no_command_queue(app, tmp_path, m
         pool.shutdown()
 
 
+@pytest.mark.usefixtures("orchestrator_on")
 def test_engine_done_pins_elevate_capsule_hud_and_fallback_anchor(app, tmp_path, monkeypatch):
     # HUD turn with [ELEVATE] and self.hud present, and with self.hud=None fallback anchor
     for has_hud in (True, False):

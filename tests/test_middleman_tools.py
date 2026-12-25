@@ -13,6 +13,8 @@ import sys
 
 import pytest
 
+pytestmark = pytest.mark.usefixtures("orchestrator_on")
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, ROOT)
 
@@ -287,6 +289,8 @@ def test_list_artifacts_spec():
 def test_read_artifact_spec():
     spec = get_spec("read_artifact")
     assert spec is not None
+    assert "figure" in spec.description.lower()
+    assert "png" in spec.description.lower()
     assert spec.engines == ("claude", "agy", "pi")
     assert spec.input_schema["required"] == ["artifact_id"]
     assert validate_args(spec, {"artifact_id": "art-1"}) == {"artifact_id": "art-1"}

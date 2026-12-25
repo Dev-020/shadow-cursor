@@ -434,7 +434,7 @@ class SampleMetricWidget(BaseDashboardWidget):
 
         metrics = [
             ("Swarm Agents", "2 active (Worker-1, Worker-2)"),
-            ("Active Model", "agy · gemini-3.8-flash-medium"),
+            ("Active Model", "agy · gemini-helium-medium"),
             ("Session Tokens", "48.6k tokens · 02:41 elapsed"),
             ("Stage Mode", "Full Shadow Dashboard (Alt+F2)"),
         ]

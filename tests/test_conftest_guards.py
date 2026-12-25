@@ -361,6 +361,8 @@ def test_xdist_workers_each_get_their_own_localappdata(tmp_path):
             "loadfile",
             "-p",
             "no:cacheprovider",
+            "--rootdir",
+            str(suite_dir),
             str(suite_dir),
         ],
         cwd=repo_root,
@@ -410,7 +412,8 @@ def test_xdist_guard_snapshots_once_in_controller_and_reports_branch_once(tmp_pa
 
     suite_dir = tmp_path / "suite"
     log_file = tmp_path / "guard_calls.jsonl"
-    worker_guard_file = tmp_path / "worker_guard.jsonl"
+    leak_guard_file = tmp_path / "worker_guard_leak.jsonl"
+    clean_guard_file = tmp_path / "worker_guard_clean.jsonl"
     _plant_suite_conftest(suite_dir, repo_root)
     (suite_dir / "conftest.py").write_text(
         (suite_dir / "conftest.py").read_text(encoding="utf-8")
@@ -436,7 +439,7 @@ def test_xdist_guard_snapshots_once_in_controller_and_reports_branch_once(tmp_pa
         "import json, os, subprocess\n"
         "import conftest\n\n"
         "def test_adds_branch():\n"
-        f"    with open({str(worker_guard_file)!r}, 'a', encoding='utf-8') as f:\n"
+        f"    with open({str(leak_guard_file)!r}, 'a', encoding='utf-8') as f:\n"
         "        f.write(json.dumps({'role': os.environ.get('PYTEST_XDIST_WORKER', 'controller'), 'guard_active': conftest._mod._GUARD_ACTIVE}) + '\\n')\n"
         f"    subprocess.run(['git', '-C', {str(throwaway_repo)!r}, 'branch', 'leaked-branch'], check=True)\n",
         encoding="utf-8",
@@ -445,7 +448,7 @@ def test_xdist_guard_snapshots_once_in_controller_and_reports_branch_once(tmp_pa
         "import json, os\n"
         "import conftest\n\n"
         "def test_ok():\n"
-        f"    with open({str(worker_guard_file)!r}, 'a', encoding='utf-8') as f:\n"
+        f"    with open({str(clean_guard_file)!r}, 'a', encoding='utf-8') as f:\n"
         "        f.write(json.dumps({'role': os.environ.get('PYTEST_XDIST_WORKER', 'controller'), 'guard_active': conftest._mod._GUARD_ACTIVE}) + '\\n')\n"
         "    assert True\n",
         encoding="utf-8",
@@ -470,6 +473,8 @@ def test_xdist_guard_snapshots_once_in_controller_and_reports_branch_once(tmp_pa
             "loadfile",
             "-p",
             "no:cacheprovider",
+            "--rootdir",
+            str(suite_dir),
             str(suite_dir),
         ],
         cwd=repo_root,
@@ -495,7 +500,10 @@ def test_xdist_guard_snapshots_once_in_controller_and_reports_branch_once(tmp_pa
     assert branch_notes[0]["role"] == "controller", branch_notes
 
     worker_records = [
-        json.loads(line) for line in worker_guard_file.read_text(encoding="utf-8").splitlines() if line.strip()
+        json.loads(line)
+        for path in (leak_guard_file, clean_guard_file)
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
     ]
     assert len(worker_records) == 2, worker_records
     assert len({r["role"] for r in worker_records}) == 2, worker_records

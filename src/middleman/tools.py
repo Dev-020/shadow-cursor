@@ -59,11 +59,20 @@ class ToolSpec:
     input_schema: dict[str, Any] = field(hash=False)
     engines: tuple[str, ...] = ()
     timeout_sec: int = TOOL_TIMEOUT_SEC
+    needs_orchestrator: bool = False
 
-    def serves(self, engine: str | None) -> bool:
+    def serves(self, engine: str | None, *, orchestrator_enabled: bool | None = None) -> bool:
         """The tool is offered to a session on `engine`. Never offered when the engine isn't known
-        (fail closed)."""
-        return engine is not None and engine in self.engines
+        (fail closed). Tools that require the orchestrator are never offered while it is off (#169)."""
+        if engine is None or engine not in self.engines:
+            return False
+        if self.needs_orchestrator:
+            if orchestrator_enabled is None:
+                from src.config import ORCHESTRATION_CONFIG
+                orchestrator_enabled = ORCHESTRATION_CONFIG.enabled
+            if not orchestrator_enabled:
+                return False
+        return True
 
     def mcp_entry(self) -> dict[str, Any]:
         """The MCP `tools/list` entry: name, description and `inputSchema`."""
@@ -78,9 +87,17 @@ def _spec(
     *,
     engines: tuple[str, ...],
     timeout_sec: int = TOOL_TIMEOUT_SEC,
+    needs_orchestrator: bool = False,
 ) -> ToolSpec:
     schema = {"type": "object", "properties": dict(properties), "required": list(required), "additionalProperties": False}
-    return ToolSpec(name=name, description=description, input_schema=schema, engines=tuple(engines), timeout_sec=timeout_sec)
+    return ToolSpec(
+        name=name,
+        description=description,
+        input_schema=schema,
+        engines=tuple(engines),
+        timeout_sec=timeout_sec,
+        needs_orchestrator=needs_orchestrator,
+    )
 
 
 _FOLDER = {
@@ -228,6 +245,7 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
         ("goal",),
         engines=("claude", "agy", "pi"),
         timeout_sec=15,
+        needs_orchestrator=True,
     ),
     _spec(
         "create_artifact",
@@ -287,13 +305,14 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
     ),
     _spec(
         "read_artifact",
-        "Reads the Markdown content of a document by ID and optional version.",
+        "Reads an artifact by ID and optional version: for a document, returns its Markdown content; "
+        "for a figure, returns its spec and the rendered PNG image (or its path to open with view_file).",
         {
             "artifact_id": {
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 100,
-                "description": "The ID of the document to read (1 to 100 characters).",
+                "description": "The ID of the artifact to read (1 to 100 characters).",
             },
             "version": {
                 "type": "integer",

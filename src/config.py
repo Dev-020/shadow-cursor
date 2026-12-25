@@ -113,8 +113,8 @@ _OLLAMA_KEY_SCRIPT = _env_text(OLLAMA_KEY_SCRIPT_SETTING) or ""
 class EngineConfig:
     agy_bin: str = "agy.exe"
     agy_model: str = field(
-        default_factory=lambda: _env_text("SHADOW_CURSOR_FRONTLINE_AGY_MODEL") or "gemini-3.8-flash-medium"
-    )  # User choice 2026-09-17: flash-low points were often off target in use (tiers: internal notes)
+        default_factory=lambda: _env_text("SHADOW_CURSOR_FRONTLINE_AGY_MODEL") or "gemini-helium-medium"
+    )  # Default updated in #172 (was gemini-3.8-flash-medium, no longer in `agy models`)
     turn_timeout_sec: float = 180.0   # Backstop; a normal AGY turn is 20-60s (internal notes)
     # agy's working directory and where prompt-bar screenshots are written
     workspace_dir: str = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "ShadowCursor", "agy")
@@ -458,12 +458,28 @@ class DashboardConfig:
     card_min_height: int = 180
     card_corner_radius: int = 14
 
+def _env_flag_default_on(name: str) -> bool:
+    """True unless the variable says off: `0`, `false`, `no` or `off` (any case). Unset or blank
+    keeps the default, on."""
+    value = _env_text(name)
+    return value is None or value.lower() not in ("0", "false", "no", "off")
+
+
+def _env_flag_default_off(name: str) -> bool:
+    """False unless the variable says on: `1`, `true`, `yes` or `on` (any case). Unset or blank
+    keeps the default, off."""
+    value = _env_text(name)
+    return value is not None and value.lower() in ("1", "true", "yes", "on")
+
+
 @dataclass
 class OrchestrationConfig:
     """Configuration for the orchestration engine (#038). Introduced in Phase 3 (ahead of the
     plan's own Phase 6 "config surface" item) specifically so worktree.verify() can take its
     command from here rather than hardcoding pytest -- Phase 6 will add the remaining engine/
     scheduler fields (orchestrator_engine, allow_model_elevation, etc.) to this same class."""
+    # Off by default (#169): only `1`, `true`, `yes` or `on` (any case) turns it on.
+    enabled: bool = field(default_factory=lambda: _env_flag_default_off("SHADOW_CURSOR_ORCHESTRATOR_ENABLED"))
     worktree_root: str | None = None  # None -> %LOCALAPPDATA%\\ShadowCursor\\worktrees\\<repo-name>\\, resolved by worktree.default_worktree_root()
     run_root: str | None = None  # None -> default_runs_root() in src/orchestration/ledger.py
     verify_command: str = "python -m pytest -q"
@@ -558,9 +574,9 @@ class OrchestrationConfig:
     worker_claude_effort: str = field(
         default_factory=lambda: _env_text("SHADOW_CURSOR_WORKER_CLAUDE_EFFORT") or "medium")
     orchestrator_agy_model: str = field(
-        default_factory=lambda: _env_text("SHADOW_CURSOR_ORCHESTRATOR_AGY_MODEL") or "gemini-4-argon-high")
+        default_factory=lambda: _env_text("SHADOW_CURSOR_ORCHESTRATOR_AGY_MODEL") or "gemini-4-neon-high")
     worker_agy_model: str = field(
-        default_factory=lambda: _env_text("SHADOW_CURSOR_WORKER_AGY_MODEL") or "gemini-3.8-flash-medium")
+        default_factory=lambda: _env_text("SHADOW_CURSOR_WORKER_AGY_MODEL") or "gemini-helium-medium")
     target_repo: str | None = field(default_factory=lambda: _env_text("SHADOW_CURSOR_TARGET_REPO"))
     orchestrator_turn_timeout_sec: float = 900.0
     # #038 O6 fix step F (S2): RunHost's entries (start_run, feed, hand_off, the orchestrator's
@@ -594,20 +610,6 @@ def _app_data_dir(*parts: str) -> str:
 def bridge_token_path() -> str:
     """The path `<LOCALAPPDATA>/ShadowCursor/bridge_token`, resolved when called."""
     return _app_data_dir("bridge_token")
-
-
-def _env_flag_default_on(name: str) -> bool:
-    """True unless the variable says off: `0`, `false`, `no` or `off` (any case). Unset or blank
-    keeps the default, on."""
-    value = _env_text(name)
-    return value is None or value.lower() not in ("0", "false", "no", "off")
-
-
-def _env_flag_default_off(name: str) -> bool:
-    """False unless the variable says on: `1`, `true`, `yes` or `on` (any case). Unset or blank
-    keeps the default, off."""
-    value = _env_text(name)
-    return value is not None and value.lower() in ("1", "true", "yes", "on")
 
 
 def _env_folder_list(name: str) -> tuple[str, ...]:
@@ -647,7 +649,7 @@ class MiddlemanConfig:
     claude_effort: str = field(
         default_factory=lambda: _env_text("SHADOW_CURSOR_MIDDLEMAN_CLAUDE_EFFORT") or "high")
     agy_model: str = field(
-        default_factory=lambda: _env_text("SHADOW_CURSOR_MIDDLEMAN_AGY_MODEL") or "gemini-3.8-flash-high")
+        default_factory=lambda: _env_text("SHADOW_CURSOR_MIDDLEMAN_AGY_MODEL") or "gemini-helium-medium")
     pi_model: str = field(
         default_factory=lambda: _env_text("SHADOW_CURSOR_MIDDLEMAN_PI_MODEL") or "gemma4:31b")
     pi_thinking: str = field(

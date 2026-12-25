@@ -7,8 +7,11 @@ from __future__ import annotations
 
 import abc
 import base64
+import glob
 import os
+import re
 import shutil
+import tempfile
 from typing import Any, Dict, List, Optional, Tuple, TYPE_CHECKING
 
 def log(msg: str) -> None:
@@ -28,6 +31,7 @@ from src.middleman.instructions import (
     MIDDLEMAN_INSTRUCTIONS_V0,
     agy_roots_line,
     middleman_instructions,
+    middleman_intro,
     middleman_pointing_paragraph,
     middleman_web_paragraph,
     pi_system_prompt,
@@ -144,6 +148,17 @@ class EngineAdapter(abc.ABC):
     def handle_event(self, session: MiddlemanSession, proc: Any, data: Dict[str, Any]) -> None:
         """Handles a stream event from the resident process."""
 
+    def format_figure_result(
+        self,
+        png_path: str,
+        payload: Dict[str, Any],
+        *,
+        engine_config: Optional[EngineConfig] = None,
+        session_tag: str = "",
+    ) -> Dict[str, Any]:
+        """Formats the result dictionary returned by `read_artifact` for a figure."""
+        return dict(payload)
+
     def extract_context_tokens(self, usage: Any) -> Optional[int]:
         """Extracts context token count from engine usage data, if available."""
         return None
@@ -164,6 +179,44 @@ def format_look_image_result(capture: Any) -> Dict[str, Any]:
     }
 
 
+def format_figure_image_result(png_path: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+    with open(png_path, "rb") as f:
+        b64_str = base64.b64encode(f.read()).decode("ascii")
+    result = dict(payload)
+    result["image_base64"] = b64_str
+    result["mime_type"] = "image/png"
+    return result
+
+
+def _safe_figure_tag(session_tag: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9_-]+", "_", (session_tag or "").strip()).strip("_")
+    return cleaned[:40] or "session"
+
+
+def _copy_figure_to_capture_folder(png_path: str, folder: str, session_tag: str) -> str:
+    os.makedirs(folder, exist_ok=True)
+    target = os.path.join(folder, f"figure-{_safe_figure_tag(session_tag)}.png")
+    target_norm = os.path.normcase(os.path.abspath(target))
+    for existing in glob.glob(os.path.join(folder, "figure-*.png")):
+        if os.path.normcase(os.path.abspath(existing)) != target_norm:
+            try:
+                os.unlink(existing)
+            except OSError:
+                pass
+    fd, tmp_path = tempfile.mkstemp(prefix=".figure-", suffix=".png.tmp", dir=folder)
+    os.close(fd)
+    try:
+        shutil.copyfile(png_path, tmp_path)
+        os.replace(tmp_path, target)
+    except Exception:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
+    return target
+
+
 class ClaudeMiddlemanAdapter(EngineAdapter):
     """Adapter for Claude Code middle-man sessions."""
 
@@ -182,6 +235,16 @@ class ClaudeMiddlemanAdapter(EngineAdapter):
 
     def format_look_result(self, capture: Any) -> Dict[str, Any]:
         return format_look_image_result(capture)
+
+    def format_figure_result(
+        self,
+        png_path: str,
+        payload: Dict[str, Any],
+        *,
+        engine_config: Optional[EngineConfig] = None,
+        session_tag: str = "",
+    ) -> Dict[str, Any]:
+        return format_figure_image_result(png_path, payload)
 
     def build_command(self, session: MiddlemanSession) -> List[str]:
         mcp = []
@@ -268,6 +331,24 @@ class AgyMiddlemanAdapter(EngineAdapter):
     def format_look_result(self, capture: Any) -> Dict[str, Any]:
         return {"path": capture.path}
 
+    def format_figure_result(
+        self,
+        png_path: str,
+        payload: Dict[str, Any],
+        *,
+        engine_config: Optional[EngineConfig] = None,
+        session_tag: str = "",
+    ) -> Dict[str, Any]:
+        result = dict(payload)
+        if engine_config is None:
+            result["note"] = "No capture folder is configured for the rendered figure; only the spec is returned."
+            return result
+        folder = self.capture_folder(engine_config)
+        target = _copy_figure_to_capture_folder(png_path, folder, session_tag)
+        result["image_path"] = target
+        result["note"] = f"Rendered figure saved. Open it with view_file: {target}"
+        return result
+
     def build_command(self, session: MiddlemanSession) -> List[str]:
         return session._agy_command()
 
@@ -285,7 +366,7 @@ class AgyMiddlemanAdapter(EngineAdapter):
         parts: List[str] = []
         if not getattr(session, "_instructions_sent", False):
             session._instructions_sent = True
-            parts.append(MIDDLEMAN_INSTRUCTIONS_V0.strip())
+            parts.append(middleman_intro())
             parts.append(middleman_pointing_paragraph("agy"))
             parts.append(agy_roots_line(session.access.roots))  # AGY isn't told its folders any other way
             web_para = middleman_web_paragraph("agy")
@@ -323,6 +404,16 @@ class PiMiddlemanAdapter(EngineAdapter):
 
     def format_look_result(self, capture: Any) -> Dict[str, Any]:
         return format_look_image_result(capture)
+
+    def format_figure_result(
+        self,
+        png_path: str,
+        payload: Dict[str, Any],
+        *,
+        engine_config: Optional[EngineConfig] = None,
+        session_tag: str = "",
+    ) -> Dict[str, Any]:
+        return format_figure_image_result(png_path, payload)
 
     def build_command(self, session: MiddlemanSession) -> List[str]:
         pi = shutil.which(session.config.pi_bin) or session.config.pi_bin

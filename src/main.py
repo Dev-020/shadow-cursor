@@ -213,12 +213,54 @@ def _open_ledger_database(conversation_store=None):
         conversation_store.start()
 
 
-def build_run_host(demo: bool, *, scheduler_factory=None, tools_factory=None, host_factory=None, is_trusted=None, verify_for=None):
+ORCHESTRATOR_OFF_LINE = (
+    "[Shadow Cursor] The orchestrator is off. To turn it on: "
+    "Full Shadow → Settings → Agents → Orchestrator, then restart."
+)
+
+
+def report_unfinished_runs_while_off(ledger_thread, *, list_runs=None):
+    """#169: on a background thread after the ledger warm-up, print one line if the ledger holds
+    unfinished, non-legacy runs. Read-only. A failure is silent apart from a log line."""
+    def _check():
+        if ledger_thread is not None:
+            ledger_thread.join()
+        try:
+            reader = list_runs if list_runs is not None else ledger.list_runs
+            from src.orchestration.models import TERMINAL_RUN_STATUSES
+            runs = reader()
+            count = sum(1 for r in runs if not r.legacy and r.status not in TERMINAL_RUN_STATUSES)
+        except Exception as e:  # noqa: BLE001 -- best-effort read-only startup notice
+            print(f"[Shadow Cursor] Could not count unfinished runs: {type(e).__name__}: {e}", flush=True)
+            return
+        if count > 0:
+            print(
+                f"[Shadow Cursor] {count} unfinished run(s) are kept; nothing changes them while the orchestrator is off.",
+                flush=True,
+            )
+
+    thread = threading.Thread(target=_check, daemon=True, name="ShadowCursorUnfinishedRunsCheck")
+    thread.start()
+    return thread
+
+
+def build_run_host(
+    demo: bool,
+    *,
+    scheduler_factory=None,
+    tools_factory=None,
+    host_factory=None,
+    is_trusted=None,
+    verify_for=None,
+    config=None,
+):
     """#038 O6 (decision 17): the orchestration engine -- the Scheduler (default runs root), its
-    ToolService and the RunHost -- or None. `--demo` builds none of it. A failure building any of
-    it is printed, whatever was already built is shut down, and None comes back: the frontline
-    still starts, and the bridge runs without the agent tools. The factories are for tests."""
-    if demo:
+    ToolService and the RunHost -- or None. `--demo` and a disabled orchestrator (#169) build none
+    of it (returns None before importing or building anything). A failure building any of it is
+    printed, whatever was already built is shut down, and None comes back: the frontline still
+    starts, and the bridge runs without the agent tools. The factories and config are for tests."""
+    config = ORCHESTRATION_CONFIG if config is None else config
+    if demo or not config.enabled:
         return None
     scheduler = tools = None
     try:
@@ -321,6 +363,7 @@ def build_middleman_turns(
     run_host=None,
     elevation_target=None,
     artifacts=None,
+    orchestration_config=None,
 ):
     """#063 MM3 (decision 13): the middle-man's turn controller for the HUD, or None: in --demo,
     when `MiddlemanConfig.enabled` is off, or when building it failed (printed). None leaves the
@@ -329,10 +372,14 @@ def build_middleman_turns(
     `command_queue` (#063 MM5b) is the overlay command queue; `show_card` is the callback to show the
     middle-man's card; `capture_fn` is the capture function for the host's look tool; `run_host` (#063 MM10)
     is the orchestration host for elevation hand-offs; `artifacts` (#063 MM11) is the artifact store.
-    `turns_factory` and `config` are for tests."""
+    `turns_factory`, `config` and `orchestration_config` are for tests."""
     config = MIDDLEMAN_CONFIG if config is None else config
     if demo or not config.enabled:
         return None
+    orch_cfg = ORCHESTRATION_CONFIG if orchestration_config is None else orchestration_config
+    if not orch_cfg.enabled:
+        run_host = None
+        elevation_target = None
     try:
         factory = turns_factory if turns_factory is not None else MiddlemanTurns
         host_kwargs = {}
@@ -421,9 +468,11 @@ def orchestration_target_text(config, snapshot=None) -> str:
     return f"[Shadow Cursor] Orchestration: engine {engine}, target repo{sep}{repo}."
 
 
-def start_run_host(run_host, ledger_thread):
-    """Starts `_run_host_startup` on a daemon thread and returns it (None without a host)."""
-    if run_host is None:
+def start_run_host(run_host, ledger_thread, *, config=None):
+    """Starts `_run_host_startup` on a daemon thread and returns it (None without a host or while
+    the orchestrator is off, #169)."""
+    config = ORCHESTRATION_CONFIG if config is None else config
+    if run_host is None or not config.enabled:
         return None
     thread = threading.Thread(target=_run_host_startup, args=(run_host, ledger_thread), daemon=True,
                               name="ShadowCursorOrchestrationStartup")
@@ -431,13 +480,14 @@ def start_run_host(run_host, ledger_thread):
     return thread
 
 
-def take_notification_cursor(demo: bool):
+def take_notification_cursor(demo: bool, *, config=None):
     """#038 O7 (decision 23): the notification rowid the RunWatcher starts after, taken before
     RunHost.startup() runs resume(), so notices from before this launch never toast and resume's
-    own do. None in --demo, or when the ledger couldn't be read (printed). O7 review (N3): the
-    watcher is built anyway; without a cursor it takes one on its first successful tick and
-    posts nothing that tick."""
-    if demo:
+    own do. None in --demo, when the orchestrator is off (#169), or when the ledger couldn't be
+    read (printed). O7 review (N3): the watcher is built anyway; without a cursor it takes one on
+    its first successful tick and posts nothing that tick."""
+    config = ORCHESTRATION_CONFIG if config is None else config
+    if demo or not config.enabled:
         return None
     try:
         return int(live_runs.notification_cursor())
@@ -447,13 +497,14 @@ def take_notification_cursor(demo: bool):
         return None
 
 
-def build_run_watcher(demo: bool, cursor):
+def build_run_watcher(demo: bool, cursor, *, config=None):
     """#038 O7 (decisions 2 and 23): the app's one RunWatcher, after the RunHost (it needs the
-    QApplication for its timer), or None: in --demo, or when building it failed (printed). A
-    `cursor` of None (it couldn't be read at launch) still builds it: the watcher takes the cursor
-    on its first successful tick (O7 review N3). It is not started here: `connect_run_watcher`
-    starts it once everything that follows it is connected."""
-    if demo:
+    QApplication for its timer), or None: in --demo, when the orchestrator is off (#169), or when
+    building it failed (printed). A `cursor` of None (it couldn't be read at launch) still builds
+    it: the watcher takes the cursor on its first successful tick (O7 review N3). It is not started
+    here: `connect_run_watcher` starts it once everything that follows it is connected."""
+    config = ORCHESTRATION_CONFIG if config is None else config
+    if demo or not config.enabled:
         return None
     try:
         return RunWatcher(cursor=cursor)
@@ -462,12 +513,13 @@ def build_run_watcher(demo: bool, cursor):
         return None
 
 
-def connect_run_watcher(watcher, *, overlay, dashboard, toasts):
+def connect_run_watcher(watcher, *, overlay, dashboard, toasts, config=None):
     """#038 O7 (decision 23): the overlay's AmbientRunPill and the tray toasts follow the watcher
     (the dashboard got it in its constructor); the pill hides while the dashboard is visible.
     Then the watcher's timer starts. A failure is printed, the timer is stopped, and the app
     carries on without it. Returns whether the watcher is running."""
-    if watcher is None:
+    config = ORCHESTRATION_CONFIG if config is None else config
+    if watcher is None or not config.enabled:
         return False
     try:
         pill = overlay.pill
@@ -554,7 +606,8 @@ def main():
         cwd_repo=src.middleman.access._cwd_repo,
         launch_target=(os.environ.get("SHADOW_CURSOR_TARGET_REPO") or "").strip() or None,
     )
-    if not args.demo:
+    orch_enabled = ORCHESTRATION_CONFIG.enabled
+    if not args.demo and orch_enabled:
         try:
             def _ledger_repos():
                 runs = ledger.list_runs()
@@ -611,7 +664,9 @@ def main():
     print(f"[Shadow Cursor] Overlay engine initializing...")
     print(f"[Shadow Cursor] Bridge active on http://{BRIDGE_CONFIG.host}:{BRIDGE_CONFIG.port}")
     print(f"[Shadow Cursor] Global Hotkey: Press Ctrl + Alt + Space to summon prompt bar.")
-    if run_host is not None:
+    if not args.demo and not orch_enabled:
+        print(ORCHESTRATOR_OFF_LINE)
+    elif run_host is not None:
         print(f"[Shadow Cursor] In the prompt bar, Alt + F1 hands the prompt to the orchestrator.")
         print(orchestration_target_text(ORCHESTRATION_CONFIG, target_state.snapshot()))
     print(f"[Shadow Cursor] Ready to receive commands from AI agents.")
@@ -633,8 +688,12 @@ def main():
     run_watcher = build_run_watcher(args.demo, notification_cursor)
 
     # 4b. Orchestration startup (#038 O6): resume, then the live runs' orchestrators, on a
-    # background thread once the ledger warm-up is done
-    start_run_host(run_host, ledger_thread)
+    # background thread once the ledger warm-up is done. While off (#169), only report any
+    # unfinished, non-legacy runs read-only.
+    if not args.demo and not orch_enabled:
+        report_unfinished_runs_while_off(ledger_thread)
+    else:
+        start_run_host(run_host, ledger_thread)
 
     # 5. Initialize Resident CLI Engine Pool, Conversations, Prompt Bar & HUD
     engine_pool = EnginePool()

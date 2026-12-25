@@ -344,6 +344,7 @@ def test_with_the_middleman_off_the_tag_is_not_parsed_and_the_reply_is_shown_as_
 
 
 @pytest.mark.medium
+@pytest.mark.usefixtures("orchestrator_on")
 def test_elevate_wins_over_deeper(make):
     host = FakeRunHost()
     bar = make(run_host=host, allow_model_elevation=True)

@@ -489,6 +489,16 @@ def _flush_qt_events_after_test(request):
         app.processEvents()
 
 
+@pytest.fixture
+def orchestrator_on(monkeypatch):
+    """Turn the orchestrator switch on for a test or module (non-autouse, #169)."""
+    from src.config import ORCHESTRATION_CONFIG
+
+    monkeypatch.setattr(ORCHESTRATION_CONFIG, "enabled", True)
+    monkeypatch.setenv("SHADOW_CURSOR_ORCHESTRATOR_ENABLED", "1")
+    return ORCHESTRATION_CONFIG
+
+
 @pytest.fixture(autouse=True)
 def _never_steal_the_real_foreground(request, monkeypatch):
     """Tests never run the foreground unlock against the user's real desktop.

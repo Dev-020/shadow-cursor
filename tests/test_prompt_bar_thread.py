@@ -416,6 +416,7 @@ def test_capsule_camera_off_skips_capture_stores_none_and_resets_toggle(
 
 
 @pytest.mark.medium
+@pytest.mark.usefixtures("orchestrator_on")
 def test_capsule_hand_off_with_camera_off_passes_none_captures_nothing_and_resets_toggle(
     bar, monkeypatch
 ):
@@ -449,6 +450,7 @@ def test_capsule_hand_off_with_camera_off_passes_none_captures_nothing_and_reset
 
 
 @pytest.mark.medium
+@pytest.mark.usefixtures("orchestrator_on")
 def test_capsule_hand_off_without_run_host_preserves_remembered_text_and_camera_toggle(bar):
     from src.prompt_bar import HANDOFF_UNAVAILABLE
 

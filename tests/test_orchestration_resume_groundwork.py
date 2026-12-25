@@ -673,8 +673,19 @@ def test_the_summary_uses_the_config_for_caps_and_previews(tmp_path):
 
 @pytest.mark.medium
 def test_the_summary_is_capped_with_a_truncation_line(tmp_path, monkeypatch):
+    from datetime import datetime, timezone
+
     assert summary.SUMMARY_CAP_CHARS == 12000
     s = _summary_run(tmp_path)
+    fixed_now = datetime.now(timezone.utc)
+
+    # Freeze summary.datetime.now so both ledger_summary calls compute the same minutes-left text (#173).
+    class _FixedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return fixed_now if tz is None else fixed_now.astimezone(tz)
+
+    monkeypatch.setattr(summary, "datetime", _FixedDateTime)
     full = summary.ledger_summary(s.run.run_id, runs_root=tmp_path)
     assert "[summary truncated" not in full
     monkeypatch.setattr(summary, "SUMMARY_CAP_CHARS", 600)

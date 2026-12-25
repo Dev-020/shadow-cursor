@@ -850,6 +850,12 @@ def orchestrator_status_text(result: dict) -> str:
     return " ".join(parts)
 
 
+HANDOFF_OFF = (
+    "The orchestrator is turned off, so nothing was sent. "
+    "Ctrl + Space still asks the frontline model. "
+    "You can turn it on in Full Shadow → Settings → Agents."
+)
+
 HANDOFF_UNAVAILABLE = (
     "The orchestrator isn't available (demo mode, or it failed to start; see the terminal). "
     "Nothing was sent. Ctrl + Space still asks the frontline model."
@@ -863,6 +869,8 @@ def describe_hand_off(result: dict) -> str:
     """
     if not isinstance(result, dict):
         return ""
+    if result.get("off"):
+        return HANDOFF_OFF
     if result.get("unavailable"):
         return HANDOFF_UNAVAILABLE
     if "refused" in result:

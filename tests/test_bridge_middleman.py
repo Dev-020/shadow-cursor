@@ -131,6 +131,7 @@ def test_after_shutdown_every_token_is_401_not_503(env):
 # ---- 200: the listing and a call -------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("orchestrator_on")
 def test_get_mm_tools_lists_the_callers_engines_tools(env):
     agy = env.client.get("/mm/tools", headers=bearer(env.agy))
     assert agy.status_code == 200 and agy.json()["ok"] is True
@@ -149,6 +150,7 @@ def test_get_mm_tools_lists_the_callers_engines_tools(env):
     ]
 
 
+@pytest.mark.usefixtures("orchestrator_on")
 def test_the_real_catalogue_alone_gives_claude_look_and_agy_all_three(access):
     service = MiddlemanToolService()
     try:
@@ -349,6 +351,7 @@ def test_each_services_own_token_still_works_beside_the_other(both, repo):
     assert ok.status_code == 200 and ok.json()["result"]["entries"]
 
 
+@pytest.mark.usefixtures("orchestrator_on")
 def test_the_middleman_never_reaches_an_orchestration_tool_and_has_no_run(both):
     names = {t["name"] for t in both.client.get("/mm/tools", headers=bearer(both.mm)).json()["tools"]}
     orch_names = {t["name"] for t in both.client.get("/orch/tools", headers=bearer(both.orch)).json()["tools"]}

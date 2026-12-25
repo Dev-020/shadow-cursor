@@ -964,6 +964,7 @@ def test_hud_turn_answer_reaches_thread_and_overlay_without_card_while_capsule_s
 
 
 @pytest.mark.medium
+@pytest.mark.usefixtures("orchestrator_on")
 def test_hud_alt_f1_calls_hand_off_text_and_places_card_under_hud(
     app, tmp_path, monkeypatch, fake_win32
 ):
@@ -1433,6 +1434,7 @@ def test_older_loaded_after_single_short_live_exchange_does_not_overshoot_max_ra
 
 
 @pytest.mark.medium
+@pytest.mark.usefixtures("orchestrator_on")
 def test_hud_elevate_hands_off_and_places_card_under_hud(app, tmp_path, fake_win32):
     convs = Conversations(runs_root=tmp_path / "runs", run_async=False)
     thread = convs.thread("frontline")
@@ -3765,6 +3767,7 @@ def test_hud_ctrl_shift_s_flips_camera_button_and_camera_button_hides_when_dorma
 
 
 @pytest.mark.medium
+@pytest.mark.usefixtures("orchestrator_on")
 def test_hud_alt_f1_hand_off_with_camera_off_passes_none_captures_nothing_and_resets_toggle(
     app, tmp_path, monkeypatch, fake_win32
 ):
@@ -3831,6 +3834,7 @@ def test_hud_alt_f1_hand_off_with_camera_off_passes_none_captures_nothing_and_re
 
 
 @pytest.mark.medium
+@pytest.mark.usefixtures("orchestrator_on")
 def test_hud_alt_f1_hand_off_without_run_host_preserves_input_text_and_camera_toggle(
     app, tmp_path, fake_win32
 ):
@@ -6399,7 +6403,12 @@ def test_engine_label_helper():
     name, eff = engine_label("claude")
     assert name in ("Claude Sonnet", "Claude Opus", "Claude")
 
-    # AGY variants (gemini-3.8-flash-high -> AGY Flash, High)
+    # AGY variants (new #172 defaults and legacy formats)
+    assert engine_label("agy", model="gemini-helium-medium") == ("AGY Helium", "Medium")
+    assert engine_label("gemini-helium-medium") == ("AGY Helium", "Medium")
+    assert engine_label("agy", model="gemini-4-neon-high") == ("AGY Neon", "High")
+    assert engine_label("gemini-4-neon-high") == ("AGY Neon", "High")
+    assert engine_label("agy", model="gemini-4-argon-high") == ("AGY Argon", "High")
     assert engine_label("agy", model="gemini-3.8-flash-high") == ("AGY Flash", "High")
     assert engine_label("agy", model="gemini-3.8-pro-low") == ("AGY Pro", "Low")
     assert engine_label("agy", model="gemini-3.8-flash", effort="medium") == ("AGY Flash", "Medium")

@@ -129,6 +129,7 @@ from src.capsule_physics import (
 from src.overlay.drawing.commands import put_owned
 from src.overlay.drawing.model import Owner
 from src.orchestration.orchestrator import (
+    HANDOFF_OFF,
     HANDOFF_UNAVAILABLE,
     describe_hand_off,
     orchestrator_status_text,
@@ -1321,6 +1322,7 @@ class PromptBarWindow(QWidget):
                  stack: Optional[WindowStack] = None,
                  overlay: Optional[Any] = None,
                  run_host: Optional[Any] = None,
+                 orchestrator_enabled: Optional[bool] = None,
                  allow_model_elevation: Optional[bool] = None,
                  conversations: Optional[Conversations] = None,
                  hud: Optional[Any] = None,
@@ -1330,12 +1332,19 @@ class PromptBarWindow(QWidget):
                  presence_clock: Optional[Callable[[], float]] = None):
         super().__init__()
         self.engine_pool = engine_pool
-        # The orchestration RunHost (#038 O6), or None (demo, or it failed to build): then
-        # Alt + F1 says the orchestrator isn't available and sends nothing.
-        self.run_host = run_host
-        # [ELEVATE] (decision 15): off unless OrchestrationConfig.allow_model_elevation is set
-        self.allow_model_elevation = (ORCHESTRATION_CONFIG.allow_model_elevation
-                                      if allow_model_elevation is None else bool(allow_model_elevation))
+        # Orchestrator switch (#169): off by default; discards any run_host passed in and
+        # forces allow_model_elevation off so [ELEVATE] is neither offered nor parsed.
+        self.orchestrator_enabled = (ORCHESTRATION_CONFIG.enabled
+                                     if orchestrator_enabled is None else bool(orchestrator_enabled))
+        # The orchestration RunHost (#038 O6), or None (off, demo, or it failed to build): then
+        # Alt + F1 says the orchestrator is off or unavailable and sends nothing.
+        self.run_host = run_host if self.orchestrator_enabled else None
+        # [ELEVATE] (decision 15): off unless both orchestrator_enabled and allow_model_elevation are set
+        self.allow_model_elevation = (
+            self.orchestrator_enabled
+            and (ORCHESTRATION_CONFIG.allow_model_elevation
+                 if allow_model_elevation is None else bool(allow_model_elevation))
+        )
         # [DEEPER] (#063 MM9): parsed only while the middle-man is on, and acted on only when
         # there is a controller to hand the question to (set_middleman_turns). `auto_deeper` is
         # MiddlemanConfig.frontline_auto_deeper: on, the hand-off starts by itself; off, the card offers it.
@@ -1926,6 +1935,10 @@ class PromptBarWindow(QWidget):
         if not clean:
             return False
         self._place_response_card(anchor=anchor)
+        if not self.orchestrator_enabled:
+            self.response_card.show_response("orchestrator", HANDOFF_OFF,
+                                             duration_sec=VISUAL_CONFIG.response_card_error_hold_sec)
+            return False
         if self.run_host is None:
             self.response_card.show_response("orchestrator", HANDOFF_UNAVAILABLE,
                                              duration_sec=VISUAL_CONFIG.response_card_error_hold_sec)
@@ -1945,7 +1958,7 @@ class PromptBarWindow(QWidget):
         if not prompt:
             return
         with_screenshot = self.camera_btn.isChecked()
-        if self.run_host is not None:
+        if self.orchestrator_enabled and self.run_host is not None:
             self.camera_btn.setChecked(screenshot_default("capsule"))
             self.remembered_text = ""
             self.input_box.clear()
@@ -1959,6 +1972,9 @@ class PromptBarWindow(QWidget):
         transcript is about to archive ([ELEVATE]); the copy is removed once the host has made
         its own. Without a host, says so and sends nothing."""
         self._handoff_preface = preface
+        if not self.orchestrator_enabled:
+            self._on_handoff_finished({"off": True})
+            return
         if self.run_host is None:
             self._on_handoff_finished({"unavailable": True})
             return
@@ -2000,7 +2016,7 @@ class PromptBarWindow(QWidget):
         if self._handoff_preface:
             text = f"{self._handoff_preface}\n\n{text}"
         self._handoff_preface = ""
-        failed = bool(result.get("unavailable")) or "refused" in result
+        failed = bool(result.get("off") or result.get("unavailable")) or "refused" in result
         hold = VISUAL_CONFIG.response_card_error_hold_sec if failed else VISUAL_CONFIG.response_card_hold_sec
         self.response_card.show_response("orchestrator", text, duration_sec=hold)
 

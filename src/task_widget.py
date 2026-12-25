@@ -19,7 +19,7 @@ from PyQt6.QtWidgets import (
     QStackedWidget,
 )
 
-from src.config import NOCTURNE_PALETTE
+from src.config import NOCTURNE_PALETTE, ORCHESTRATION_CONFIG
 from src.base_widget import BaseDashboardWidget
 from src.inspector_views import SwarmView, WorkLogView, VisionView
 from src.orchestration.models import TaskRecord, TaskStatus
@@ -539,11 +539,16 @@ class InspectorWidget(BaseDashboardWidget):
         demo: bool = False,
         conversation_store: Optional[Any] = None,
         runs_root: Optional[Any] = None,
+        orchestrator_enabled: Optional[bool] = None,
     ):
         super().__init__(parent, widget_id="inspector", display_name="Inspector")
         self.demo = demo
+        self.orchestrator_enabled = (
+            ORCHESTRATION_CONFIG.enabled if orchestrator_enabled is None else bool(orchestrator_enabled)
+        )
+        self._work_log_only = (not demo) and (not self.orchestrator_enabled)
         self._tasks: Dict[str, TaskRecord] = {}
-        self.set_title("Inspector", "✦", "0/0")
+        self.set_title("Inspector", "✦", "" if self._work_log_only else "0/0")
         self.resize(540, 640)
 
         # Tab buttons registry
@@ -622,8 +627,15 @@ class InspectorWidget(BaseDashboardWidget):
         layout.addWidget(self.stack, 1)
         self.set_content(container)
 
-        # Set default active tab to Steps
-        self.set_active_tab(0)
+        # Set default active tab: Work log only when the orchestrator is off (#169), else Steps
+        if self._work_log_only:
+            for idx, btn in self.tab_buttons.items():
+                btn.setVisible(idx == 2)
+            self.status_ticker.set_text("")
+            self.status_ticker.hide()
+            self.set_active_tab(2)
+        else:
+            self.set_active_tab(0)
 
         # Populate reference initial steps (screenshots/demo only -- #038 Phase 2 moved this off
         # the live path; a real run's steps arrive via set_tasks()/on_task_added() from state.py)
@@ -649,6 +661,8 @@ class InspectorWidget(BaseDashboardWidget):
 
     def set_active_tab(self, index: int):
         """Switches visible stack page and updates tab button highlights."""
+        if self._work_log_only:
+            index = 2
         if 0 <= index < self.stack.count():
             self.stack.setCurrentIndex(index)
             for idx, btn in self.tab_buttons.items():
@@ -667,6 +681,11 @@ class InspectorWidget(BaseDashboardWidget):
                         "QPushButton:hover { background: rgba(233, 233, 237, 0.08); color: #ffffff; border-radius: 6px; }"
                     )
 
+            if self._work_log_only:
+                self.status_ticker.set_text("")
+                self.status_ticker.hide()
+                return
+
             # Update ticker summary according to context
             if index == 0:
                 self.status_ticker.set_text("2 workers running · log: reading changelog · capture 0.4s ago")
@@ -680,6 +699,10 @@ class InspectorWidget(BaseDashboardWidget):
 
     def set_empty_state(self, is_empty: bool):
         """Switches Inspector between active inspection tabs and empty skeleton state (Turn 1h)."""
+        if self._work_log_only:
+            self.set_active_tab(2)
+            self.set_title("Inspector", "✦", "")
+            return
         if is_empty:
             self.stack.setCurrentIndex(4)
             self.status_ticker.set_text("no active orchestration plan · prompt bar or direct launch ready")
@@ -770,7 +793,8 @@ class InspectorWidget(BaseDashboardWidget):
         self.step_tree.set_steps(steps_data)
         done_cnt = sum(1 for r in self.step_tree.rows if r.state == StepNodeState.DONE)
         total = len(self.step_tree.rows)
-        self.set_title("Inspector", "✦", f"{done_cnt}/{total}")
+        if not self._work_log_only:
+            self.set_title("Inspector", "✦", f"{done_cnt}/{total}")
 
     def on_task_added(self, task: TaskRecord):
         self._tasks[task.id] = task

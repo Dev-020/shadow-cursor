@@ -19,6 +19,8 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 import pytest
 from PyQt6.QtCore import QCoreApplication, QEvent, Qt
+
+pytestmark = pytest.mark.usefixtures("orchestrator_on")
 from PyQt6.QtGui import QKeyEvent
 from PyQt6.QtWidgets import QApplication
 
