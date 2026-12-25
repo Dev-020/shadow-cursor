@@ -460,7 +460,8 @@ def write_orchestrator_folders(run_id: str, engine: str, roots: AgentRoots, *,
     deny = agy_settings_file_deny()
     merge_json(
         os.path.join(gemini, "antigravity-cli", "settings.json"),
-        {"permissions": {"allow": allow, "deny": deny}},
+        # #171: keep agentMode="" (Default mode) when refreshing permissions directly.
+        {"agentMode": "", "permissions": {"allow": allow, "deny": deny}},
         remove=["permissions"],
     )
 

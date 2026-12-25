@@ -59,7 +59,7 @@ def test_fresh_agy_profile_has_only_the_screenshot_grant_no_mcp_and_credits_on(t
 
     assert load(files["config"]) == {"userSettings": {
         "useAiCredits": True, "nonWorkspaceFileAccessPolicy": AGY_FILE_ACCESS_POLICY}}
-    assert load(files["settings"]) == {"permissions": {"allow": [agy_screenshot_grant(config)]}}
+    assert load(files["settings"]) == {"permissions": {"allow": [agy_screenshot_grant(config)]}, "agentMode": ""}
     assert load(files["mcp"]) == {"mcpServers": {}}
     assert not os.path.exists(files["hooks"])
 
@@ -135,7 +135,7 @@ def test_corrupt_or_non_object_json_is_replaced(tmp_path):
 
     prepare_agy_profile(config)
 
-    assert load(files["settings"]) == {"permissions": {"allow": [agy_screenshot_grant(config)]}}
+    assert load(files["settings"]) == {"permissions": {"allow": [agy_screenshot_grant(config)]}, "agentMode": ""}
     assert load(files["mcp"]) == {"mcpServers": {}}
 
 
@@ -649,3 +649,78 @@ def test_agy_settings_file_deny():
         agy_folder_grant("read_file", sp),
         agy_folder_grant("write_file", sp),
     ]
+
+
+@pytest.mark.medium
+@pytest.mark.parametrize("writer", ["frontline", "middleman", "worker", "orchestrator"])
+def test_every_agy_profile_writer_pins_agent_mode_default_and_overwrites_existing(tmp_path, writer):
+    """#171: every AGY profile writer sets agentMode="" (Default mode), overwriting any prior mode,
+    and never sets toolPermission="strict"."""
+    from types import SimpleNamespace
+    from src.engine_profiles import (
+        _write_agy_home,
+        middleman_profile_dir,
+        prepare_agy_worker_profile,
+        prepare_middleman_agy_profile,
+        worker_profile_dir,
+    )
+    from src.middleman.access import ReadAccess
+    from src.orchestration.orchestrator import (
+        AgentRoots,
+        orchestrator_profile_dir,
+        prepare_orchestrator_profile,
+        write_orchestrator_folders,
+    )
+
+    config = config_for(tmp_path)
+    wt = str(tmp_path / "wt")
+
+    if writer == "frontline":
+        home = config.agy_profile_dir
+        run_writer = lambda: prepare_agy_profile(config)
+    elif writer == "middleman":
+        home = middleman_profile_dir(config, "agy")
+        run_writer = lambda: prepare_middleman_agy_profile(config, ReadAccess(roots=(wt,)))
+    elif writer == "worker":
+        home = worker_profile_dir(config, "agy", "w-171")
+        run_writer = lambda: prepare_agy_worker_profile(config, "w-171", wt)
+    else:
+        run_id = "run-0171"
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        run = SimpleNamespace(run_id=run_id, repo=str(repo))
+        home = orchestrator_profile_dir(config, "agy", run_id)
+        run_writer = lambda: prepare_orchestrator_profile(
+            run, "agy", engine_config=config,
+            runs_root=tmp_path / "runs", worktree_root=tmp_path / "worktrees",
+            list_chores=lambda *_a, **_k: [],
+        )
+
+    settings_file = os.path.join(home, ".gemini", "antigravity-cli", "settings.json")
+
+    run_writer()
+    doc = load(settings_file)
+    assert doc["agentMode"] == ""
+    assert "toolPermission" not in doc
+
+    with open(settings_file, "w", encoding="utf-8") as f:
+        json.dump({"agentMode": "auto"}, f)
+
+    run_writer()
+    doc = load(settings_file)
+    assert doc["agentMode"] == ""
+    assert "toolPermission" not in doc
+
+    if writer == "orchestrator":
+        with open(settings_file, "w", encoding="utf-8") as f:
+            json.dump({"agentMode": "auto", "permissions": {"allow": []}}, f)
+        roots = AgentRoots(write=(str(tmp_path / "repo"),), read=())
+        write_orchestrator_folders("run-0171", "agy", roots, engine_config=config)
+        doc = load(settings_file)
+        assert doc["agentMode"] == ""
+        assert "toolPermission" not in doc
+
+    if writer == "frontline":
+        _write_agy_home(config, home, settings_update={"agentMode": "auto"}, mcp_servers={})
+        assert load(settings_file)["agentMode"] == ""
+        assert "toolPermission" not in load(settings_file)

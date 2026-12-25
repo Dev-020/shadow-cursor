@@ -458,7 +458,7 @@ def test_the_orchestrators_agy_profile_is_exact(tmp_path):
         *(f"mcp(shadow-cursor/{t})" for t in tools),
         ],
         "deny": [f"read_file({fwd(sp)})", f"write_file({fwd(sp)})"],
-    }}
+    }, "agentMode": ""}
     assert not any(g.startswith("command(") for g in settings["permissions"]["allow"])
     # Nothing under profiles_dir but the schema folder (tool schemas only; the token is in
     # .gemini/config/mcp_config.json, which stays ungranted).

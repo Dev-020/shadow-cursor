@@ -134,10 +134,21 @@ def test_commands_are_ordered_and_scaled_to_the_screen():
 def test_caption_repeating_the_sentence_is_detected():
     sentence = "Click the Start button, then open Settings."
     assert caption_repeats_sentence("Click the Start button, then open Settings", sentence)  # punctuation/case
-    assert caption_repeats_sentence("open settings", sentence)                               # contained
-    assert caption_repeats_sentence("Start button then Settings", sentence)                   # word overlap
+    assert not caption_repeats_sentence("open settings", sentence)                           # subset of sentence (#108)
+    assert not caption_repeats_sentence("Start button then Settings", sentence)              # partial overlap (#108)
+    assert caption_repeats_sentence("Click the Start button then Settings please", sentence)  # covers >=80% of sentence words
+    assert caption_repeats_sentence("Extra note: Click the Start button, then open Settings.", sentence)  # sentence in caption
     assert not caption_repeats_sentence("Press Win + I for a shortcut", sentence)
     assert not caption_repeats_sentence("Anything", "")                                       # tags-only reply
+
+
+def test_requested_caption_named_in_reply_is_shown_and_full_repeat_dropped():
+    requested = parse_reply_tags("I've shown a caption saying Step one for 5 seconds. [CAPTION:Step one]")
+    commands = build_overlay_commands(requested, CAPTURE, 15, 3)
+    assert commands == [{"action": "caption", "text": "Step one", "duration": 15}]
+
+    full_repeat = parse_reply_tags("Open Settings from Start. [CAPTION:Open Settings from Start.]")
+    assert build_overlay_commands(full_repeat, CAPTURE, 15, 3) == []
 
 
 def test_duplicate_caption_is_dropped_but_distinct_caption_kept():

@@ -297,7 +297,7 @@ def test_the_agy_home_grants_reads_and_denies_the_denied_paths(config, tmp_path)
     assert agy_settings(config) == {"permissions": {
         "allow": [read(repo), read(docs), agy_screenshot_grant(config)],
         "deny": [read(repo / ".env"), read(repo / "secrets"), read(docs / "keys" / "server.pem")],
-    }}
+    }, "agentMode": ""}
 
 
 @pytest.mark.medium
@@ -318,7 +318,7 @@ def test_the_agy_home_has_no_command_or_write_grant_and_no_server(config, tmp_pa
 @pytest.mark.medium
 def test_the_agy_home_for_no_roots_grants_only_the_screenshot_folder(config):
     prepare_middleman_agy_profile(config, ReadAccess())
-    assert agy_settings(config) == {"permissions": {"allow": [agy_screenshot_grant(config)]}}
+    assert agy_settings(config) == {"permissions": {"allow": [agy_screenshot_grant(config)]}, "agentMode": ""}
 
 
 @pytest.mark.medium
@@ -379,7 +379,7 @@ def test_deny_entries_go_under_permissions_deny(config, tmp_path):
     assert settings == {"permissions": {
         "allow": ["read_file(C:/a)"],
         "deny": ["read_file(C:/a/secret)", "write_file(C:/a)", "command(git)"],
-    }}
+    }, "agentMode": ""}
 
 
 @pytest.mark.medium
@@ -395,7 +395,7 @@ def test_a_later_write_without_deny_leaves_no_deny_behind(config, tmp_path):
     path = os.path.join(home, ".gemini", "antigravity-cli", "settings.json")
     write_agy_agent_home(config, home, ["read_file(C:/a)"], deny=["read_file(C:/a/secret)"])
     write_agy_agent_home(config, home, ["read_file(C:/a)"])
-    assert load(path) == {"permissions": {"allow": ["read_file(C:/a)"]}}
+    assert load(path) == {"permissions": {"allow": ["read_file(C:/a)"]}, "agentMode": ""}
 
 
 # What a worker's AGY home held before `deny` existed, written out by hand. Text-mode writes use
@@ -406,12 +406,14 @@ EXPECTED_CONFIG = (
     '    "nonWorkspaceFileAccessPolicy": "AGENT_SETTING_POLICY_DENY"\n  }\n}\n')
 EXPECTED_SETTINGS_NO_TOKEN = (
     '{\n  "permissions": {\n    "allow": [\n      "read_file({wt})",\n      "write_file({wt})"\n    ],\n'
-    '    "deny": [\n      "read_file({settings})",\n      "write_file({settings})"\n    ]\n  }\n}\n')
+    '    "deny": [\n      "read_file({settings})",\n      "write_file({settings})"\n    ]\n  },\n'
+    '  "agentMode": ""\n}\n')
 EXPECTED_SETTINGS_TOKEN = (
     '{\n  "permissions": {\n    "allow": [\n      "read_file({wt})",\n      "write_file({wt})",\n'
     '      "read_file({home}/.gemini/antigravity-cli/mcp)",\n      "mcp(shadow-cursor/a)",\n'
     '      "mcp(shadow-cursor/b)"\n    ],\n'
-    '    "deny": [\n      "read_file({settings})",\n      "write_file({settings})"\n    ]\n  }\n}\n')
+    '    "deny": [\n      "read_file({settings})",\n      "write_file({settings})"\n    ]\n  },\n'
+    '  "agentMode": ""\n}\n')
 EXPECTED_MCP_EMPTY = '{\n  "mcpServers": {}\n}\n'
 EXPECTED_MCP_SERVER = (
     '{\n  "mcpServers": {\n    "shadow-cursor": {\n      "type": "stdio",\n      "command": "{python}",\n'

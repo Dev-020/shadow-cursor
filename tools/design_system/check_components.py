@@ -2,13 +2,13 @@
 and the design system.
 
 1. both headers' audit id and commit match the record's UI lens;
-2. every lens component has a built entry and every built entry is a lens component;
-3. ids are unique across built and planned, and record-id equals id (first list);
+2. every lens component has a built entry (by record-id) and every built entry's record-id is a lens component;
+3. ids are unique across built, planned and removed (removed ids are never reused); record-id need not equal id;
 4. every `uses`, variant, state and part evidence `path:line` exists at the commit; a part's line holds its search text;
 5. statuses follow §3 (built `null (behind)`, planned `specified` or `planned`), every spec file has an entry,
    and every spec link is a spec file;
 6. every lens gap is in the data and under Not shown in the index;
-7. the index has one row per entry, and its Planned block equals the data's planned entries;
+7. the index has one row per entry (built + planned), and planned entries live in the index only (not in components.json);
 8. every term the retired UI_NOMENCLATURE.md defines is in the list (also-called, parts, not-in-code)
    or in docs/design-system/words.md.
 Usage:
@@ -67,15 +67,34 @@ def _run_checks(root=".", read_source=None, record=None):
         if h["audit-id"] != lens_head["audit-id"] or str(h["commit"]) != commit:
             problems.append(f"{name}: audit-id/commit {h['audit-id']} {h['commit']} differ from the record")
 
+    blk = index.split("<!-- planned:start -->")[1].split("<!-- planned:end -->")[0]
+    planned_list = (yaml.safe_load(re.findall(r"```yaml\n(.*?)```", blk, re.S)[0]) or [])
     built = {e["id"]: e for e in data["entries"]}
-    planned = {e["id"]: e for e in data["planned"]}
-    if len(built) != len(data["entries"]) or set(built) & set(planned):
+    planned = {e["id"]: e for e in planned_list}
+    removed_list = data.get("removed") or []
+    removed_ids = {e["id"] for e in removed_list}
+    if (len(built) != len(data["entries"])
+            or len(planned) != len(planned_list)
+            or len(removed_ids) != len(removed_list)
+            or (set(built) & set(planned))):
         problems.append("duplicate ids")
+    reused_removed = sorted(removed_ids & (set(built) | set(planned)))
+    if reused_removed:
+        problems.append(f"removed ids reused: {', '.join(reused_removed)}")
+    if "planned" in data:
+        problems.append("components.json should not contain planned entries (index only)")
+
     lens_by_id = {c["id"]: c for c in results["components"]}
     lens_ids = set(lens_by_id)
-    problems += [f"lens component {x} has no built entry" for x in sorted(lens_ids - set(built))]
-    problems += [f"built entry {x} is not a lens component" for x in sorted(set(built) - lens_ids)]
-    problems += [f"{k}: record-id {e.get('record-id')} differs" for k, e in built.items() if e.get("record-id") != k]
+    record_ids = [e.get("record-id") for e in data["entries"]]
+    if len(set(record_ids)) != len(record_ids):
+        problems.append("duplicate record-ids among built entries")
+    built_record_ids = set(record_ids)
+    problems += [f"lens component {x} has no built entry" for x in sorted(lens_ids - built_record_ids)]
+    problems += [f"built entry {e['id']} (record-id {e.get('record-id')}) is not a lens component"
+                 for e in data["entries"] if e.get("record-id") not in lens_ids]
+    problems += [f"{k}: outside thing path is {e.get('path')!r}, expected '—'"
+                 for k, e in built.items() if e.get("outside") and e.get("path") != "—"]
 
     ds_reviewed = re.search(
         r"\| Last reviewed \| (\S+) \|",
@@ -125,7 +144,8 @@ def _run_checks(root=".", read_source=None, record=None):
             if e.get("status") != "null (behind)":
                 problems.append(f"{k}: status {e.get('status')}, expected null (behind) (design system newer than the record)")
         else:
-            expected = lens_by_id[k].get("status") if k in lens_by_id else None
+            rec_id = e.get("record-id")
+            expected = lens_by_id[rec_id].get("status") if rec_id in lens_by_id else None
             if expected not in ("matches", "drifts", "not-covered") or e.get("status") != expected:
                 problems.append(f"{k}: status {e.get('status')}, expected {expected}")
     problems += [f"planned {k}: status {e.get('status')}" for k, e in planned.items() if e.get("status") not in ("specified", "planned")]
@@ -151,9 +171,6 @@ def _run_checks(root=".", read_source=None, record=None):
     rows = re.findall(r"^\| (C\d+) \|", index.split("## Index")[1].split("## Planned")[0], re.M)
     if sorted(rows) != sorted(list(built) + list(planned)):
         problems.append(f"index rows ({len(rows)}) don't match the entries ({len(built) + len(planned)})")
-    blk = index.split("<!-- planned:start -->")[1].split("<!-- planned:end -->")[0]
-    if (yaml.safe_load(re.findall(r"```yaml\n(.*?)```", blk, re.S)[0]) or []) != data["planned"]:
-        problems.append("the index's Planned block differs from components.json's planned entries")
 
     old = read_source(commit, "docs/UI_NOMENCLATURE.md") or ""
     terms = set(re.findall(r"\*\*`([^`]+)`\*\*", old))

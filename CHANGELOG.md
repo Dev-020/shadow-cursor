@@ -9,6 +9,16 @@ and patch versions (`0.Y.Z`) cover fixes.
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-25
+
+### Security
+
+- With newer versions of the AGY CLI, AGY agents could read, create and edit files outside the folders they were given, and run commands without asking. Shadow Cursor now starts every AGY session in the AGY mode that refuses this. Claude agents were not affected by that change in AGY.
+
+### Fixed
+
+- A caption you ask for is now shown even when the answer names it. It is left out only when it says the whole answer again.
+
 ## [0.2.2] - 2026-12-24
 
 ### Fixed

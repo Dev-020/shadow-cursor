@@ -3,7 +3,7 @@ type: component-list
 audit-id: 2026-11-16-96b04ba
 commit: 96b04ba
 record: "the audit record (not published)"
-date: 2026-12-18
+date: 2026-12-24
 design-system: { path: "docs/DESIGN_SYSTEM.md", last-reviewed: 2026-11-16 }   # behind: docs/DESIGN_SYSTEM.md (last reviewed 2026-12-18) is newer
 data: docs/components.json
 built-by: "tools/design_system/build_components.py"
@@ -129,6 +129,7 @@ audit record (`lens-ui.md`, `raw-values`); entries list their `V` ids.
 | C103 | QSystemTrayIcon (used directly) | — | primitive | — | null (behind) | [7.17](design-system/components/qt-widgets-used-directly.md), [7.16](design-system/components/tray-icon.md) |
 | C104 | QWidget (used directly) | — | primitive | — | null (behind) | [7.17](design-system/components/qt-widgets-used-directly.md) |
 | C64 | Resize handle | ResizeGrip | primitive | `src/base_widget.py` | null (behind) | [7.9](design-system/components/card.md) |
+| C105 | Scroll bar | — | primitive | — | specified | [7.7](design-system/components/scroll-bar.md) |
 | C58 | Send button | SendPill | primitive | `src/prompt_bar.py` | null (behind) | [7.4](design-system/components/icon-button.md) |
 | C10 | SpotlightDim | — | primitive | `src/overlay/drawing/qml/SpotlightDim.qml` | null (behind) | [7.14](design-system/components/drawings.md) |
 | C83 | Step node | StepNode | primitive | `src/task_widget.py` | null (behind) | [7.8](design-system/components/list-row.md) |
@@ -136,7 +137,6 @@ audit record (`lens-ui.md`, `raw-values`); entries list their `V` ids.
 | C88 | Tray glyph | — | primitive | `src/tray.py` | null (behind) | [7.16](design-system/components/tray-icon.md) |
 | C77 | Vision canvas | VisionCanvas | primitive | `src/inspector_views.py` | null (behind) | — |
 | C68 | Widget pill button | WidgetPillButton | primitive | `src/dashboard.py` | null (behind) | [7.11](design-system/components/header-bar.md) |
-| C105 | Scroll bar | — | primitive | — | specified | [7.7](design-system/components/scroll-bar.md) |
 
 ## Planned
 
@@ -157,7 +157,7 @@ spec with no component). Fields: `id` (next free `C<n>`), `name`, `kind`, `purpo
 
 ## Removed
 
-None: this is the first list.
+None.
 
 ## Not shown
 

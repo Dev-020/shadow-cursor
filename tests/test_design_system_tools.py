@@ -259,6 +259,21 @@ def test_refresh_preserves_outside_text_and_expands_ranges(tmp_path):
     assert "C3, C4, C5" in text
 
 
+def test_spec_index_keeps_gaps_in_long_id_runs(tmp_path):
+    specs_dir = tmp_path / "specs"
+    _write(
+        specs_dir / "01_drawings.md",
+        "# 7.14 Drawings\n\n**Components:** C2–C17, C19\n",
+    )
+    _write(
+        specs_dir / "02_mixed.md",
+        "# 7.15 Mixed\n\n**Components:** C1, C3–C8, C10–C15\n",
+    )
+    table = refresh_tables.spec_index(specs_dir)
+    assert "| 7.14 | [Drawings](design-system/components/01_drawings.md) | C2–C17, C19 |" in table
+    assert "| 7.15 | [Mixed](design-system/components/02_mixed.md) | C1, C3–C8, C10–C15 |" in table
+
+
 def test_refresh_missing_marker_exits_with_block_name(tmp_path):
     pairs_path, _ = _make_ds_fixture(tmp_path)
     core_path = tmp_path / "docs/DESIGN_SYSTEM.md"
@@ -409,11 +424,143 @@ def test_build_components_unmatched_spec_gives_specified_and_planned_carries_ove
     )
     build_components.build(f"docs/audits/{AUDIT_ID}", "2026-11-16", root=tmp_path, read_source=read_source)
     data = json.loads((tmp_path / "docs/components.json").read_text(encoding="utf-8"))
-    planned = {e["name"]: e for e in data["planned"]}
+    assert "planned" not in data
+    index_text = (tmp_path / "docs/COMPONENTS.md").read_text(encoding="utf-8")
+    blk = index_text.split("<!-- planned:start -->")[1].split("<!-- planned:end -->")[0]
+    planned = {e["name"]: e for e in build_components.yaml_blocks(blk)[0]}
     assert planned["Drawer"]["status"] == "planned"
     assert planned["Drawer"]["id"] == "C10"
     assert planned["Toast"]["status"] == "specified"
     assert planned["Toast"]["spec"] == "docs/design-system/components/03_toast.md"
+
+
+def test_build_components_renumbered_record_keeps_ids_and_check_passes(tmp_path):
+    _, sources = _make_ds_fixture(tmp_path)
+    _write(
+        tmp_path / "docs/design-system/components/01_button.md",
+        "# 7.1 Button\n\n> spec\n\n**Components:** C1\n\n**Purpose:** Primary action button.\n",
+    )
+    _write(
+        tmp_path / "docs/design-system/components/02_badge.md",
+        "# 7.2 Badge\n\n> spec\n\n**Components:** C3–C5\n\n**Purpose:** Status badge.\n",
+    )
+    read_source, _ = _readers(sources)
+    rec1 = f"docs/audits/{AUDIT_ID}"
+    build_components.build(rec1, "2026-11-16", root=tmp_path, read_source=read_source)
+
+    rec2_id = f"2026-11-20-{COMMIT}"
+    rec2 = tmp_path / f"docs/audits/{rec2_id}"
+    core1 = (tmp_path / rec1 / "core.md").read_text(encoding="utf-8")
+    lens1 = (tmp_path / rec1 / "lens-ui.md").read_text(encoding="utf-8")
+    # Renumber C1->C20, C2->C21, C3->C22 in the second record
+    lens2 = (
+        lens1.replace(AUDIT_ID, rec2_id)
+        .replace("id: C1\n", "id: C20\n")
+        .replace("id: C2\n", "id: C21\n")
+        .replace("id: C3\n", "id: C22\n")
+    )
+    _write(rec2 / "core.md", core1.replace(AUDIT_ID, rec2_id))
+    _write(rec2 / "lens-ui.md", lens2)
+
+    build_components.build(f"docs/audits/{rec2_id}", "2026-11-20", root=tmp_path, read_source=read_source)
+    data = json.loads((tmp_path / "docs/components.json").read_text(encoding="utf-8"))
+    by_name = {e["name"]: e for e in data["entries"]}
+    assert by_name["Button"]["id"] == "C1" and by_name["Button"]["record-id"] == "C20"
+    assert by_name["Panel"]["id"] == "C2" and by_name["Panel"]["record-id"] == "C21"
+    assert by_name["Badge"]["id"] == "C3" and by_name["Badge"]["record-id"] == "C22"
+    assert len({e["id"] for e in data["entries"]}) == 3
+    assert by_name["Button"]["spec"] == "docs/design-system/components/01_button.md"
+    assert check_components.check(root=tmp_path, read_source=read_source, record=f"docs/audits/{rec2_id}") == []
+
+
+def test_build_components_dropped_component_moves_to_removed_and_id_not_reused(tmp_path):
+    _, sources = _make_ds_fixture(tmp_path)
+    _write(
+        tmp_path / "docs/design-system/components/01_button.md",
+        "# 7.1 Button\n\n> spec\n\n**Components:** C1\n\n**Purpose:** Primary action button.\n",
+    )
+    _write(
+        tmp_path / "docs/design-system/components/02_badge.md",
+        "# 7.2 Badge\n\n> spec\n\n**Components:** C3–C5\n\n**Purpose:** Status badge.\n",
+    )
+    sources["src/chip.py"] = "class Chip:\n    pass\n"
+    read_source, _ = _readers(sources)
+    rec1 = f"docs/audits/{AUDIT_ID}"
+    build_components.build(rec1, "2026-11-16", root=tmp_path, read_source=read_source)
+
+    rec2_id = f"2026-11-20-{COMMIT}"
+    rec2 = tmp_path / f"docs/audits/{rec2_id}"
+    core2 = (tmp_path / rec1 / "core.md").read_text(encoding="utf-8").replace(AUDIT_ID, rec2_id).replace(
+        "units:\n",
+        "units:\n  - { id: src/chip.py:Chip, kind: symbol, path: src/chip.py, parent: ui, purpose: 'Chip', entry: null, confidence: CONFIRMED }\n",
+    )
+    lens2 = (tmp_path / rec1 / "lens-ui.md").read_text(encoding="utf-8").replace(AUDIT_ID, rec2_id).replace(
+        "  - id: C3\n    unit: src/badge.py:Badge\n    name: Badge\n    kind: primitive\n    uses: []\n    variants: []\n    states: []\n    props: []\n    status: drifts\n    confidence: CONFIRMED\n",
+        "  - id: C3\n    unit: src/chip.py:Chip\n    name: Chip\n    kind: primitive\n    uses: []\n    variants: []\n    states: []\n    props: []\n    status: matches\n    confidence: CONFIRMED\n",
+    )
+    _write(rec2 / "core.md", core2)
+    _write(rec2 / "lens-ui.md", lens2)
+
+    build_components.build(f"docs/audits/{rec2_id}", "2026-11-20", root=tmp_path, read_source=read_source)
+    data = json.loads((tmp_path / "docs/components.json").read_text(encoding="utf-8"))
+    by_name = {e["name"]: e for e in data["entries"]}
+    assert by_name["Chip"]["id"] == "C4" and by_name["Chip"]["record-id"] == "C3"
+    assert data["removed"] == [{"id": "C3", "name": "Badge", "record": rec2_id}]
+    index_text = (tmp_path / "docs/COMPONENTS.md").read_text(encoding="utf-8")
+    assert f"- **C3** Badge (removed in {rec2_id})" in index_text
+
+
+def test_build_components_planned_entry_becomes_built_with_planned_as(tmp_path, capsys):
+    _, sources = _make_ds_fixture(tmp_path)
+    _write(
+        tmp_path / "docs/design-system/components/01_button.md",
+        "# 7.1 Button\n\n> spec\n\n**Components:** C1\n\n**Purpose:** Primary action button.\n",
+    )
+    _write(
+        tmp_path / "docs/design-system/components/02_badge.md",
+        "# 7.2 Badge\n\n> spec\n\n**Components:** C3–C5\n\n**Purpose:** Status badge.\n",
+    )
+    sources["src/drawer.py"] = "class Drawer:\n    pass\n"
+    read_source, _ = _readers(sources)
+    _write(
+        tmp_path / "docs/COMPONENTS.md",
+        "---\ntype: component-list\ndate: 2026-11-10\n---\n"
+        "<!-- planned:start -->\n```yaml\n"
+        "- id: C10\n  name: Drawer\n  kind: composite\n  purpose: Side drawer\n  spec: null\n  status: planned\n"
+        "```\n<!-- planned:end -->\n",
+    )
+    rec1 = f"docs/audits/{AUDIT_ID}"
+    build_components.build(rec1, "2026-11-16", root=tmp_path, read_source=read_source)
+
+    rec2_id = f"2026-11-20-{COMMIT}"
+    rec2 = tmp_path / f"docs/audits/{rec2_id}"
+    core2 = (tmp_path / rec1 / "core.md").read_text(encoding="utf-8").replace(AUDIT_ID, rec2_id).replace(
+        "units:\n",
+        "units:\n  - { id: src/drawer.py:Drawer, kind: symbol, path: src/drawer.py, parent: ui, purpose: 'Side drawer', entry: null, confidence: CONFIRMED }\n",
+    )
+    lens2 = (tmp_path / rec1 / "lens-ui.md").read_text(encoding="utf-8").replace(AUDIT_ID, rec2_id).replace(
+        "raw-values: []",
+        "  - id: C99\n    unit: src/drawer.py:Drawer\n    name: Drawer\n    kind: composite\n    uses: []\n    variants: []\n    states: []\n    props: []\n    status: not-covered\n    confidence: CONFIRMED\n"
+        "raw-values: []",
+    )
+    _write(rec2 / "core.md", core2)
+    _write(rec2 / "lens-ui.md", lens2)
+
+    capsys.readouterr()
+    build_components.build(f"docs/audits/{rec2_id}", "2026-11-20", root=tmp_path, read_source=read_source)
+    out = capsys.readouterr().out
+    assert "planned -> built: C10 Drawer (planned-as 2026-11-16)" in out
+
+    data = json.loads((tmp_path / "docs/components.json").read_text(encoding="utf-8"))
+    by_name = {e["name"]: e for e in data["entries"]}
+    assert by_name["Drawer"]["id"] == "C10"
+    assert by_name["Drawer"]["record-id"] == "C99"
+    assert by_name["Drawer"]["planned-as"] == "2026-11-16"
+    index_text = (tmp_path / "docs/COMPONENTS.md").read_text(encoding="utf-8")
+    blk = index_text.split("<!-- planned:start -->")[1].split("<!-- planned:end -->")[0]
+    remaining_planned = build_components.yaml_blocks(blk)[0] or []
+    assert "Drawer" not in {e["name"] for e in remaining_planned}
+    assert check_components.check(root=tmp_path, read_source=read_source, record=f"docs/audits/{rec2_id}") == []
 
 
 def test_check_components_clean_and_wrong_status(tmp_path):

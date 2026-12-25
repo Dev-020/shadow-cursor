@@ -45,7 +45,7 @@ AGENTS_LOGIN_COMMAND = "python -m src.engine_profiles login agents"
 PI_LOGIN_COMMAND = "python -m src.engine_profiles login pi"
 
 # The default already denied files outside the workspace in the probes; this pins it in case the
-# default changes. agy accepted the value, but its effect on its own is unproven (note 15).
+# default changes. agy accepted the value, but it does not confine a session in Auto mode (#171, note 33).
 AGY_FILE_ACCESS_POLICY = "AGENT_SETTING_POLICY_DENY"
 
 
@@ -149,9 +149,14 @@ def _write_agy_home(
         }},
         remove=["userSettings.globalPermissionGrants"],
     )
+    # Since agy 1.5.7, omitting agentMode starts headless sessions in Auto mode, which reads and
+    # writes outside granted folders and runs sandboxed commands without asking (#171, note 33).
+    # "" keeps the old Default mode. Do not set toolPermission="strict" (refuses granted reads).
+    merged_settings = dict(settings_update)
+    merged_settings["agentMode"] = ""
     merge_json(
         os.path.join(gemini, "antigravity-cli", "settings.json"),
-        settings_update,
+        merged_settings,
         remove=settings_remove,
     )
     merge_json(

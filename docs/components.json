@@ -3,7 +3,7 @@
  "audit-id": "2026-11-16-96b04ba",
  "commit": "96b04ba",
  "record": "the audit record (not published)",
- "date": "2026-12-18",
+ "date": "2026-12-24",
  "design-system": {
   "path": "docs/DESIGN_SYSTEM.md",
   "last-reviewed": "2026-11-16"
@@ -4749,7 +4749,7 @@
    "outside": [
     "X94"
    ],
-   "path": null,
+   "path": "—",
    "purpose": "Qt's QCheckBox, used without a project wrapper: gitignore and flag setting checkboxes",
    "at": [
     "src/settings_widget.py:326",
@@ -4772,7 +4772,7 @@
    "outside": [
     "X94"
    ],
-   "path": null,
+   "path": "—",
    "purpose": "Qt's QComboBox, used without a project wrapper: choice setting dropdown",
    "at": [
     "src/settings_widget.py:1021"
@@ -4794,7 +4794,7 @@
    "outside": [
     "X94"
    ],
-   "path": null,
+   "path": "—",
    "purpose": "Qt's QDoubleSpinBox, used without a project wrapper: seconds and fraction inputs",
    "at": [
     "src/settings_widget.py:1055"
@@ -4817,7 +4817,7 @@
     "X86",
     "X94"
    ],
-   "path": null,
+   "path": "—",
    "purpose": "Qt's QFrame, used without a project wrapper: SendDivider hairline between camera and send; bubbles, cards, chips, and separator; container, top_bar, top_strip, toolbar, vertical separator; kept section, tool output box, divider; target card, confirm bar, and review sections; ticker separator line; topbar vertical divider; vertical divider",
    "at": [
     "src/chat_widget.py:1097",
@@ -4864,7 +4864,7 @@
     "X86",
     "X94"
    ],
-   "path": null,
+   "path": "—",
    "purpose": "Qt's QLabel, used without a project wrapper: ResponseCard header, status, and action labels; camera mark base, part meta header, surface chip, time label, and prompt title; card/row/log/vision labels; cards, headers, status, form labels, meta; header icon, title, badge, and sample metric labels; headers, timestamps, badges, status, and labels; part notes, elevation labels, artifact labels/thumbnails, exchange status; step title/desc/meta, ticker text, empty notice; tray label, brand sparkle/title, task label, step badge, stats; version, list note, empty/loading/figure placeholders, status, day headers, subtitle",
    "at": [
     "src/chat_widget.py:567",
@@ -5004,7 +5004,7 @@
     "X86",
     "X94"
    ],
-   "path": null,
+   "path": "—",
    "purpose": "Qt's QLineEdit, used without a project wrapper: EmptyOrchestrationView direct launcher input; verify command and text setting inputs",
    "at": [
     "src/chat_widget.py:1739",
@@ -5028,7 +5028,7 @@
    "outside": [
     "X94"
    ],
-   "path": null,
+   "path": "—",
    "purpose": "Qt's QListWidget, used without a project wrapper: artifact list",
    "at": [
     "src/artifacts_widget.py:153"
@@ -5050,7 +5050,7 @@
    "outside": [
     "X93"
    ],
-   "path": null,
+   "path": "—",
    "purpose": "Qt's QMenu, used without a project wrapper: parentless tray context menu",
    "at": [
     "src/tray.py:198"
@@ -5075,7 +5075,7 @@
    "outside": [
     "X94"
    ],
-   "path": null,
+   "path": "—",
    "purpose": "Qt's QProgressBar, used without a project wrapper: worker turn progress meter",
    "at": [
     "src/inspector_views.py:258"
@@ -5098,7 +5098,7 @@
     "X86",
     "X94"
    ],
-   "path": null,
+   "path": "—",
    "purpose": "Qt's QPushButton, used without a project wrapper: ElevationCard Approve/Decline and ArtifactRow Open/Save as; Reset Layout, Idle Mode, Stop run, Restart, Extend, Esc close; Tick, Skip, Add step, and tab strip buttons; action, folder row, Clear, and page nav buttons; approval actions, send, start run, engine toggle, room tabs; collapse, close, Refresh, Inspect Details; refresh, version prev/next, Open, Save as; terminate, Open folder, Discard, filter buttons",
    "at": [
     "src/chat_widget.py:1302",
@@ -5172,7 +5172,7 @@
     "X86",
     "X94"
    ],
-   "path": null,
+   "path": "—",
    "purpose": "Qt's QScrollArea, used without a project wrapper: ResponseCard scrollable body area; cards and events scroll containers; document scroll container; folder list and settings scroll areas; steps timeline scroll area",
    "at": [
     "src/prompt_bar.py:157",
@@ -5201,7 +5201,7 @@
     "X86",
     "X94"
    ],
-   "path": null,
+   "path": "—",
    "purpose": "Qt's QStackedWidget, used without a project wrapper: Inspector tab view stack; active/empty stack and room feed stack; list/review stack and settings page stack; preview state stack",
    "at": [
     "src/chat_widget.py:1897",
@@ -5228,7 +5228,7 @@
    "outside": [
     "X93"
    ],
-   "path": null,
+   "path": "—",
    "purpose": "Qt's QSystemTrayIcon, used without a project wrapper: system tray icon",
    "at": [
     "src/tray.py:228"
@@ -5253,7 +5253,7 @@
    "outside": [
     "X86"
    ],
-   "path": null,
+   "path": "—",
    "purpose": "Qt's QWidget, used without a project wrapper: ResponseCard inner container; layout containers and connectivity dot; notes, button, and parts containers",
    "at": [
     "src/chat_widget.py:1126",
@@ -5670,17 +5670,6 @@
    ],
    "card": "W7",
    "confidence": "CONFIRMED"
-  }
- ],
- "planned": [
-  {
-   "id": "C105",
-   "name": "Scroll bar",
-   "kind": "primitive",
-   "purpose": "the vertical scroll bar of every scrolling view.",
-   "spec": "docs/design-system/components/scroll-bar.md",
-   "status": "specified",
-   "note": "built today only as copies inside other components (the spec lists them); no component of its own yet"
   }
  ],
  "removed": [],

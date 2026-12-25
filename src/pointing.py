@@ -172,20 +172,21 @@ _WORD = re.compile(r"[a-z0-9]+")
 
 def caption_repeats_sentence(caption: str, sentence: str, overlap_threshold: float = 0.8) -> bool:
     """
-    True when the caption says what the reply sentence already says: same words after
-    normalising case and punctuation, one contained in the other, or at least 80% of the
-    caption's words appearing in the sentence. An empty sentence never counts as repeated.
+    True when the caption covers the reply sentence: after normalising case and punctuation,
+    the sentence is contained in the caption, or at least 80% of the sentence's words appear
+    in the caption. A short caption that is only part of a longer sentence is kept.
+    An empty sentence never counts as repeated.
     """
     caption_words = _WORD.findall((caption or "").lower())
     sentence_words = _WORD.findall((sentence or "").lower())
     if not caption_words or not sentence_words:
         return False
     caption_text, sentence_text = " ".join(caption_words), " ".join(sentence_words)
-    if caption_text in sentence_text or sentence_text in caption_text:
+    if sentence_text in caption_text:
         return True
-    sentence_set = set(sentence_words)
-    shared = sum(1 for word in caption_words if word in sentence_set)
-    return shared / len(caption_words) >= overlap_threshold
+    caption_set = set(caption_words)
+    shared = sum(1 for word in sentence_words if word in caption_set)
+    return shared / len(sentence_words) >= overlap_threshold
 
 
 def _lifetime_sec(seconds: Optional[float], guidance_duration_sec: float) -> float:

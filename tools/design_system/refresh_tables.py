@@ -65,10 +65,27 @@ def specs(specs_dir=SPECS):
     return sorted(out, key=lambda s: tuple(int(n) for n in s[0].split(".")))
 
 
+def _format_id_runs(ids):
+    """Format integer C ids as contiguous runs (e.g. 'C2–C17, C19'); a run of one is the single id."""
+    sorted_ids = sorted(ids)
+    if not sorted_ids:
+        return ""
+    runs = []
+    start = end = sorted_ids[0]
+    for i in sorted_ids[1:]:
+        if i == end + 1:
+            end = i
+        else:
+            runs.append(f"C{start}" if start == end else f"C{start}–C{end}")
+            start = end = i
+    runs.append(f"C{start}" if start == end else f"C{start}–C{end}")
+    return ", ".join(runs)
+
+
 def spec_index(specs_dir=SPECS):
     rows = []
     for num, title, p, ids in specs(specs_dir):
-        shown = ", ".join(f"C{i}" for i in sorted(ids)) if len(ids) < 12 else f"C{min(ids)}–C{max(ids)}"
+        shown = ", ".join(f"C{i}" for i in sorted(ids)) if len(ids) < 12 else _format_id_runs(ids)
         rows.append((num, f"[{title}](design-system/components/{p.name})", shown or "—"))
     return table(["Spec", "File", "Components"], rows)
 

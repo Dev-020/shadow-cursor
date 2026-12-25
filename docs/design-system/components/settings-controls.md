@@ -4,4 +4,4 @@
 
 1. **Purpose:** check boxes, combo boxes and spin boxes on the settings pages (C80, C81; carries over to #118).
 2. **Anatomy:** check box indicator 14px, radius `radius.xs`, border `color.line.strong`; checked fill `color.accent.base` with the tick SVG (`src/ui_assets/check.svg`); combo and spin boxes as text inputs (§7.6).
-3. **States:** common states; locked (set by policy): disabled look plus a tooltip saying why. Today a locked checked box looks nearly as bright as an editable one (#067's noted nit), which the 45% rule fixes.
+3. **States:** common states; locked (set by policy): disabled look plus a tooltip saying why. Today a locked checked box looks nearly as bright as an editable one (#067's noted nit), which `opacity.disabled` fixes.

@@ -1,4 +1,4 @@
-"""#134: build the component list (convention/ui-component-list 0.1.0, in #134's JSON layout) from the audit record.
+"""#134: build the component list (convention/ui-component-list 0.2.0) from the audit record.
 
 Inputs:
   <record>/lens-ui.md                  the UI lens results (components, raw-value ids, gaps)
@@ -7,7 +7,7 @@ Inputs:
   names.yaml                           the retired UI_NOMENCLATURE.md's names, mapped onto components
   docs/COMPONENTS.md (if present)      its Planned block, which is kept by hand and carried over
 Outputs:
-  docs/components.json   every entry, built and planned, with the convention's §4 fields; the gaps
+  docs/components.json   every built entry with the convention's §4 fields; removed entries; the gaps
   docs/COMPONENTS.md     the short index: one line per entry, the hand-kept Planned block, Removed, Not shown
 
 Usage:
@@ -127,10 +127,93 @@ def build(record, date, root=".", read_source=None):
         sp = [s["link"] for s in specs if n in s["ids"]]
         return sp[0] if len(sp) == 1 else (sp or None)
 
+    # Previous list (convention/ui-component-list 0.2.0 §5 step 3): keep stable C ids and removed history
+    prev_data = json.loads(DATA.read_text(encoding="utf-8")) if DATA.exists() else None
+    prev_entries = list(prev_data.get("entries") or []) if prev_data else []
+    prev_removed = list(prev_data.get("removed") or []) if prev_data else []
+    prev_date = prev_data.get("date") if prev_data else None
+    planned = []
+    if INDEX.exists():
+        index_text = INDEX.read_text(encoding="utf-8")
+        if prev_date is None and index_text.startswith("---\n"):
+            ih = yaml.safe_load(index_text.split("---\n")[1]) or {}
+            prev_date = str(ih["date"]) if ih.get("date") else None
+        if "<!-- planned:start -->" in index_text:
+            blk = index_text.split("<!-- planned:start -->")[1].split("<!-- planned:end -->")[0]
+            planned = [OrderedDict(x) for x in (yaml_blocks(blk) or [[]])[0] or []]
+
+    def _outside_key(outside, name):
+        out = tuple(outside) if isinstance(outside, list) else outside
+        return (out, name)
+
+    prev_by_unit = {e["unit"]: e for e in prev_entries if e.get("unit")}
+    prev_by_outside_name = {_outside_key(e["outside"], e["name"]): e for e in prev_entries if e.get("outside")}
+    prev_outside_by_name = {}
+    for e in prev_entries:
+        if e.get("outside"):
+            prev_outside_by_name.setdefault(e["name"], []).append(e)
+
+    matched_prev_ids = set()
+    matched_planned_ids = set()
+    all_known_ids = {
+        int(e["id"][1:])
+        for e in (prev_entries + planned + prev_removed)
+        if isinstance(e.get("id"), str) and re.fullmatch(r"C\d+", e["id"])
+    }
+    next_id = max(all_known_ids, default=0) + 1
+
+    def _match_prev(c):
+        if "unit" in c:
+            uid = c["unit"]
+            pe = prev_by_unit.get(uid)
+            if pe and pe["id"] not in matched_prev_ids:
+                return pe
+            was = units.get(uid, {}).get("was")
+            if isinstance(was, str):
+                was = [was]
+            for old_uid in was or []:
+                pe = prev_by_unit.get(old_uid)
+                if pe and pe["id"] not in matched_prev_ids:
+                    return pe
+            return None
+        key = _outside_key(c.get("outside"), c.get("name"))
+        pe = prev_by_outside_name.get(key)
+        if pe and pe["id"] not in matched_prev_ids:
+            return pe
+        for pe in prev_outside_by_name.get(c.get("name"), []):
+            if pe["id"] not in matched_prev_ids:
+                return pe
+        return None
+
+    def _match_planned(c):
+        for p in planned:
+            if p["id"] in matched_planned_ids:
+                continue
+            if p.get("name") == c.get("name"):
+                return p
+        return None
+
     built = []
     for c in results["components"]:
-        cid = c["id"]
-        e = OrderedDict([("id", cid), ("record-id", cid), ("name", c["name"]), ("kind", c["kind"])])
+        record_id = c["id"]
+        planned_as = None
+        pe = _match_prev(c)
+        if pe is not None:
+            cid = pe["id"]
+            matched_prev_ids.add(cid)
+            planned_as = pe.get("planned-as")
+        else:
+            pl = _match_planned(c)
+            if pl is not None:
+                cid = pl["id"]
+                matched_planned_ids.add(cid)
+                planned_as = prev_date or date
+                print(f"planned -> built: {cid} {c['name']} (planned-as {planned_as})")
+            else:
+                cid = f"C{next_id}"
+                next_id += 1
+
+        e = OrderedDict([("id", cid), ("record-id", record_id), ("name", c["name"]), ("kind", c["kind"])])
         if "unit" in c:
             path = c["unit"].split(":")[0]
             e["unit"] = c["unit"]
@@ -139,7 +222,7 @@ def build(record, date, root=".", read_source=None):
         else:
             path = None
             e["outside"] = c["outside"]
-            e["path"] = None
+            e["path"] = "—"
             e["purpose"] = f"Qt's {c['name'].split(' ')[0]}, used without a project wrapper: " + "; ".join(c.get("roles") or [])
             e["at"] = c.get("at", [])
         nm = names["components"].get(cid, {})
@@ -162,16 +245,20 @@ def build(record, date, root=".", read_source=None):
         for k in ("built-with", "card", "confidence"):
             if c.get(k):
                 e[k] = c[k]
+        if planned_as is not None:
+            e["planned-as"] = str(planned_as)
         built.append(e)
 
-    # planned: carried over from the index's hand-kept block, plus one `specified` entry per spec no entry carries
-    planned = []
-    if INDEX.exists() and "<!-- planned:start -->" in INDEX.read_text(encoding="utf-8"):
-        blk = INDEX.read_text(encoding="utf-8").split("<!-- planned:start -->")[1].split("<!-- planned:end -->")[0]
-        planned = [OrderedDict(x) for x in (yaml_blocks(blk) or [[]])[0] or []]
+    # planned: remaining entries from the index's hand-kept block, plus one `specified` entry per spec no entry carries
+    planned = [p for p in planned if p["id"] not in matched_planned_ids]
+    removed = list(prev_removed)
+    removed_ids = {r["id"] for r in removed}
+    for pe in prev_entries:
+        if pe["id"] not in matched_prev_ids and pe["id"] not in removed_ids:
+            removed.append(OrderedDict([("id", pe["id"]), ("name", pe["name"]), ("record", audit_id)]))
+            removed_ids.add(pe["id"])
+
     have_spec = {s for e in built + planned for s in ([e["spec"]] if isinstance(e.get("spec"), str) else e.get("spec") or [])}
-    used_ids = {int(e["id"][1:]) for e in built + planned}
-    next_id = max(used_ids, default=0) + 1
     for s in specs:
         if s["link"] in have_spec:
             continue
@@ -218,8 +305,7 @@ def build(record, date, root=".", read_source=None):
         ("generated", "do not edit: correct the audit record or tools/design_system/names.yaml and rebuild; planned entries are kept in docs/COMPONENTS.md"),
         ("raw-values-source", f"{rec_rel}/lens-ui.md (raw-values, by V id)"),
         ("entries", built),
-        ("planned", planned),
-        ("removed", []),
+        ("removed", removed),
         ("gaps", gaps),
         ("not-in-code", names.get("not-in-code", [])),
     ]
@@ -237,10 +323,12 @@ def build(record, date, root=".", read_source=None):
         return ", ".join(f"[{next(s['num'] for s in specs if s['link'] == x)}]({x.removeprefix('docs/')})" for x in sp)
 
     rows = ["| Id | Name | Also called | Kind | Path | Status | Spec |", "|---|---|---|---|---|---|---|"]
-    for e in built + planned:
+    for e in sorted(built + planned, key=sort_key):
+        path_cell = f"`{e['path']}`" if e.get("path") and e["path"] != "—" else "—"
         rows.append(f"| {e['id']} | {esc(e['name'])} | {esc(', '.join(e.get('also-called', [])) or '—')} | {e['kind']} | "
-                    f"{'`' + e['path'] + '`' if e.get('path') else '—'} | {e['status']} | {spec_cell(e.get('spec'))} |")
+                    f"{path_cell} | {e['status']} | {spec_cell(e.get('spec'))} |")
     planned_yaml = yaml.safe_dump([dict(x) for x in planned], sort_keys=False, allow_unicode=True, width=120).rstrip()
+    removed_block = "\n".join(f"- **{r['id']}** {esc(r['name'])} (removed in {r['record']})" for r in removed) if removed else "None."
     gap_lines = [f"- **{g['id']}** {esc(g['area'])}" for g in gaps]
     gap_lines += [f"- Old name `{t['term']}`: no code by that name at {commit}." for t in names.get("not-in-code", [])]
 
@@ -290,7 +378,7 @@ spec with no component). Fields: `id` (next free `C<n>`), `name`, `kind`, `purpo
 
 ## Removed
 
-None: this is the first list.
+{removed_block}
 
 ## Not shown
 
