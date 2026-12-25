@@ -121,7 +121,9 @@ from src.win32_window import (
     get_current_mouse_pos,
     get_overlay_geometry,
     get_primary_screen_geometry,
+    get_window_rect,
     reassert_topmost,
+    set_window_rect,
 )
 from src.zorder import WindowStack
 
@@ -508,6 +510,16 @@ class OverlayWindow(QMainWindow):
         # Watchdog counter for reasserting topmost
         self.topmost_tick = 0
 
+        # Screen-change tracking (#178): debounce Qt screen signals into one refresh, and remember
+        # the native rectangle read back after the last apply so scaled displays never loop.
+        self._applied_native_rect: Optional[Tuple[int, int, int, int]] = None
+        self._connected_screens: List[Any] = []
+        self._screen_change_timer = QTimer(self)
+        self._screen_change_timer.setSingleShot(True)
+        self._screen_change_timer.setInterval(500)
+        self._screen_change_timer.timeout.connect(self.refresh_geometry)
+        self._connect_screen_signals()
+
         # What the last painted frame showed, so an unchanged frame is not painted again (#018)
         self._last_painted: Optional[OverlaySnapshot] = None
         # Font metrics for the bubble, kept so the tick does not rebuild them every frame
@@ -530,6 +542,134 @@ class OverlayWindow(QMainWindow):
         super().showEvent(event)
         # Native Win32 extended flags (no focus stealing, full click-through) and capture exclusion
         protect_layer_handle(self)
+        self._applied_native_rect = get_window_rect(int(self.winId()))
+
+    def _connect_screen_signals(self) -> None:
+        """Connects QApplication screen signals so display changes debounce into refresh_geometry."""
+        app = QApplication.instance()
+        if app is None:
+            return
+        app.screenAdded.connect(self._on_screen_added)
+        app.screenRemoved.connect(self._on_screen_removed)
+        app.primaryScreenChanged.connect(self._schedule_geometry_refresh)
+        for screen in app.screens():
+            self._watch_screen(screen)
+
+    def _watch_screen(self, screen: Any) -> None:
+        if screen is None or screen in self._connected_screens:
+            return
+        screen.geometryChanged.connect(self._schedule_geometry_refresh)
+        self._connected_screens.append(screen)
+
+    def _on_screen_added(self, screen: Any) -> None:
+        self._watch_screen(screen)
+        self._schedule_geometry_refresh()
+
+    def _on_screen_removed(self, screen: Any) -> None:
+        if screen in self._connected_screens:
+            try:
+                screen.geometryChanged.disconnect(self._schedule_geometry_refresh)
+            except (TypeError, RuntimeError):
+                pass
+            self._connected_screens.remove(screen)
+        self._schedule_geometry_refresh()
+
+    def _schedule_geometry_refresh(self, *_args: Any) -> None:
+        self._screen_change_timer.start()
+
+    def _disconnect_screen_signals(self) -> None:
+        self._screen_change_timer.stop()
+        app = QApplication.instance()
+        if app is not None:
+            for sig, slot in (
+                (app.screenAdded, self._on_screen_added),
+                (app.screenRemoved, self._on_screen_removed),
+                (app.primaryScreenChanged, self._schedule_geometry_refresh),
+            ):
+                try:
+                    sig.disconnect(slot)
+                except (TypeError, RuntimeError):
+                    pass
+        for screen in list(self._connected_screens):
+            try:
+                screen.geometryChanged.disconnect(self._schedule_geometry_refresh)
+            except (TypeError, RuntimeError):
+                pass
+        self._connected_screens.clear()
+
+    def _apply_layer_geometry(self, layer: Any, rect: Tuple[int, int, int, int]) -> None:
+        vx, vy, vw, vh = rect
+        if hasattr(layer, "vx"):
+            layer.vx, layer.vy, layer.vw, layer.vh = vx, vy, vw, vh
+        if hasattr(layer, "set_overlay_geometry") and callable(layer.set_overlay_geometry):
+            layer.set_overlay_geometry(rect)
+        else:
+            layer.setGeometry(int(vx), int(vy), int(vw), int(vh))
+        if layer.isVisible():
+            set_window_rect(int(layer.winId()), rect)
+            protect_layer_handle(layer)
+
+    def refresh_geometry(self) -> bool:
+        """Re-reads desktop and primary screen geometry and applies changes (#178).
+
+        Returns True when a change was applied, False when nothing changed.
+        """
+        old_rect = (self.vx, self.vy, self.vw, self.vh)
+        geometry_warnings: List[str] = []
+        new_rect = get_overlay_geometry(log=geometry_warnings.append)
+        new_primary = get_primary_screen_geometry()
+        check_native = self.isVisible() or self._applied_native_rect is not None
+        native_before = get_window_rect(int(self.winId())) if check_native else None
+        window_moved = (
+            self._applied_native_rect is not None
+            and native_before is not None
+            and native_before != self._applied_native_rect
+        )
+        if new_rect == old_rect and new_primary == self.primary_geometry and not window_moved:
+            return False
+
+        for line in geometry_warnings:
+            print(line, flush=True)
+        print(
+            f"[Shadow Cursor] The screens changed: overlay was set to {old_rect}, "
+            f"its window was at {native_before}, now set to {new_rect}.",
+            flush=True,
+        )
+
+        self.vx, self.vy, self.vw, self.vh = new_rect
+        self.setGeometry(int(self.vx), int(self.vy), int(self.vw), int(self.vh))
+        if self.isVisible():
+            set_window_rect(int(self.winId()), new_rect)
+            protect_layer_handle(self)
+
+        drawings = getattr(self, "drawings", None)
+        if drawings is not None:
+            self._apply_layer_geometry(drawings, new_rect)
+        widgets_drawings = getattr(self, "_widgets_drawings", None)
+        if widgets_drawings is not None and widgets_drawings is not drawings:
+            self._apply_layer_geometry(widgets_drawings, new_rect)
+
+        self.store.set_geometry(new_rect)
+        self.store.clear_all()
+        self.pointer.flight_owner = None
+        self.pointer.reset_flight()
+        mx, my = get_current_mouse_pos()
+        self.pointer.cursor_x = (mx - self.vx) + ANIMATION_CONFIG.shadow_offset_x
+        self.pointer.cursor_y = (my - self.vy) + ANIMATION_CONFIG.shadow_offset_y
+        self.pointer.cursor_scale = 1.0
+
+        self.primary_geometry = new_primary
+        self._pill_box_cache = ((), None)
+
+        if self.isVisible():
+            self.stack.restack()
+        self._applied_native_rect = get_window_rect(int(self.winId())) if self.isVisible() else None
+
+        self._last_painted = None
+        if drawings is not None:
+            drawings.sync(self.store, force_full=True)
+        self.update()
+        return True
 
     def setVisible(self, visible: bool):
         """
@@ -605,6 +745,7 @@ class OverlayWindow(QMainWindow):
         return None
 
     def closeEvent(self, event):
+        self._disconnect_screen_signals()
         # Never leave the drawings layer behind as an orphan window,
         # and never touch a layer already passed to deleteLater() (#081 A2a, decision 6).
         drawings = getattr(self, "drawings", None)
@@ -761,6 +902,7 @@ class OverlayWindow(QMainWindow):
             # it, as #018 recorded; the repaint valve must not be able to drive the watchdog.)
             if self.topmost_tick % 120 == 0:  # ~every 2 seconds
                 self.stack.restack()
+                self.refresh_geometry()
 
             self.store.tick()
 

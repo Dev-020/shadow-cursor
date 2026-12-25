@@ -24,6 +24,7 @@ SWP_NOACTIVATE = 0x0010
 SWP_NOMOVE = 0x0002
 SWP_NOSIZE = 0x0001
 SWP_SHOWWINDOW = 0x0040
+SWP_NOZORDER = 0x0004
 
 def enable_dpi_awareness():
     """Sets Per-Monitor DPI Awareness v2 so coordinates match physical pixels."""
@@ -129,6 +130,29 @@ def reassert_topmost(hwnd: int):
             0, 0, 0, 0,
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
         )
+
+def get_window_rect(hwnd: int):
+    """Returns the native window's (x, y, width, height) in physical pixels, or None."""
+    if not hwnd or sys.platform != "win32":
+        return None
+    try:
+        left, top, right, bottom = win32gui.GetWindowRect(hwnd)
+        return left, top, right - left, bottom - top
+    except Exception as exc:  # noqa: BLE001 -- window may be closing/invalid; log once
+        log_once(f"win32_window: GetWindowRect failed: {exc}")
+        return None
+
+def set_window_rect(hwnd: int, rect):
+    """Moves and resizes a native window in physical pixels without activating or restacking it."""
+    if not hwnd or sys.platform != "win32":
+        return
+    x, y, w, h = rect
+    win32gui.SetWindowPos(
+        hwnd,
+        0,
+        int(x), int(y), int(w), int(h),
+        SWP_NOZORDER | SWP_NOACTIVATE
+    )
 
 def _raise_visible_tooltips() -> None:
     """Keep visible Qt tooltip windows above every overlay layer without activating them (#110)."""

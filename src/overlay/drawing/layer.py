@@ -61,6 +61,14 @@ class QuickDrawingLayer(QQuickView):
             if self._log:
                 self._log(f"protect failed in showEvent: {e}")
 
+    def set_overlay_geometry(self, rect: Sequence[Union[int, float]]) -> None:
+        """Moves/resizes the layer and updates QML's viewWidth property (#178)."""
+        vx, vy, vw, vh = rect
+        self.setGeometry(int(vx), int(vy), int(vw), int(vh))
+        root = self.rootObject()
+        if root is not None:
+            root.setProperty("viewWidth", float(vw))
+
     def sync(self, store=None, force_full: bool = False, *args, **kwargs) -> None:
         """Syncs the model from the store when revision changed or force_full (A2b Decision 7). The
         spotlight dim is synced on every call: it follows the clock, not only revisions (#068 P2)."""

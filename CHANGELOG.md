@@ -9,6 +9,12 @@ and patch versions (`0.Y.Z`) cover fixes.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-26
+
+### Fixed
+
+- The Shadow Cursor, pointing and drawings stay in the right place when screens are added, removed or changed while the app runs. What was drawn on screen is cleared at that moment.
+
 ## [0.3.0] - 2026-12-25
 
 ### Added
